@@ -1,4 +1,4 @@
-Hi, Welcome to the github page where i have the Fhysics Atomic Engine to play around with, to get started just click down below
+Hi, Welcome to the github page where i have the Fhysics Atomic Engine to play around with, to get started just click the link
 https://ilovecockatoocustard.github.io/Fhysics-Atomic-Engine/Fhysics/
 
 ## How to play
