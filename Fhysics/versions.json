@@ -1,0 +1,71 @@
+{
+  "product": "Fhysics Atomic Engine",
+  "repository": "https://github.com/ILoveCockatooCustard/Fhysics-Atomic-Engine",
+  "launchUrl": "index.html",
+  "versions": [
+    {
+      "version": "3.0.1",
+      "name": "Rendering patch",
+      "status": "upcoming",
+      "date": null,
+      "tag": null,
+      "summary": "Patch release in preparation. These changes are already on the main branch, which is what the live site runs.",
+      "changelog": [
+        "Fixed: a black block (sometimes the whole frame) covered fusion, fission and other shockwave effects on the Medium, High and Ultra graphics presets. The shockwave shader could output NaN where it faced the camera, and the bloom blur spread it across the screen.",
+        "Added: this Version Status page, driven by versions.json.",
+        "Added: a Version status button in the engine's top bar."
+      ],
+      "knownIssues": []
+    },
+    {
+      "version": "3.0.0",
+      "name": "Nucleus Engine 3.0",
+      "status": "known-bugs",
+      "date": "2026-11-29",
+      "tag": "v3.0.0",
+      "summary": "Quantum orbitals, microscope camera, cloud chamber, stellar evolution, experiment editor and deterministic replay.",
+      "changelog": [
+        "Quantum view: electron clouds sampled from real s, p, d and f orbitals, with electron configurations and orbital filters.",
+        "Microscope camera: smooth zoom from the chamber to one atom and into its nucleus, with a real-size scale panel.",
+        "Cloud chamber: charged particles leave condensation tracks; neutral particles leave none.",
+        "Stellar evolution: a guided six-stage tour from the pp chain to neutron capture.",
+        "Experiment editor: title, author, description and objectives; export as JSON or as a share link.",
+        "Labels above atoms, automatic camera framing and adjustable visual particle size.",
+        "Rendering: MSAA in post-processing, soft PCF shadows, half-float bloom, GPU-reset recovery.",
+        "Screenshots with transparent background and 2×/3× supersampling.",
+        "Guided ten-step tutorial.",
+        "Deterministic replay with seeded random numbers and state-hash verification.",
+        "Accessibility: interface scaling, high contrast, reduced motion, ARIA roles and screen-reader announcements.",
+        "Automated tests: 7 suites, about 170 checks."
+      ],
+      "knownIssues": [
+        {
+          "title": "Black block over fusion and fission effects",
+          "detail": "On the Medium, High and Ultra graphics presets, a black rectangle (sometimes the whole frame) can appear while a reaction's shockwave is on screen. The Low preset is not affected.",
+          "workaround": "Switch to the Low graphics preset.",
+          "fixedIn": "3.0.1"
+        }
+      ]
+    },
+    {
+      "version": "2.0",
+      "name": "Nucleus Engine 2.0",
+      "status": "outdated",
+      "date": null,
+      "tag": null,
+      "summary": "Added the tools for building and studying experiments. All of these features are still in 3.0.",
+      "changelog": [
+        "Atom builder for custom nuclides.",
+        "Particle inspector.",
+        "Force vectors.",
+        "Speed and energy colouring.",
+        "Timeline with rewind.",
+        "Reaction library.",
+        "Save and load experiments (format version 2, still loadable in 3.0).",
+        "Cinematic mode.",
+        "Performance monitor."
+      ],
+      "knownIssues": []
+    }
+  ]
+}

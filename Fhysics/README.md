@@ -102,6 +102,29 @@ The runner works like this:
 | `06_v3_features` | Microscope; auto-framing; visual size leaves physics unchanged; labels; cloud-chamber tracks (α yes, γ no); screenshots (alpha, 2×); all six stellar stages; objectives; share links; v2 file compatibility; tutorial; accessibility; MSAA and shadows |
 | `07_smoke` | 7 presets × 4 graphics levels with all overlays; every tab renders; version number |
 
+## Version status page
+
+[versions.html](versions.html) lists every release with its status, release date, changelog,
+known issues and a download link to GitHub Releases. Open it from the tag button in the top bar.
+It is a static page, so it works on GitHub Pages as is.
+
+To update it, edit [versions.json](versions.json); the page itself never needs changing. Each
+entry in `versions` (newest first) has:
+
+| Field | Meaning |
+|---|---|
+| `version` | Version number, e.g. `"3.0.1"` |
+| `status` | `recommended` (green), `outdated` (orange), `known-bugs` (red) or `upcoming` (blue) |
+| `date` | Release date as `YYYY-MM-DD`, or `null` if unknown / not yet released |
+| `tag` | Git tag of the GitHub release (the download button links to it), or `null` |
+| `name`, `summary` | Short title and one-sentence description |
+| `changelog` | List of changes |
+| `knownIssues` | List of `{ title, detail, workaround, fixedIn }` (all but `title` optional) |
+| `launchUrl` | Optional link to run that version |
+
+When you publish a release: add its tag and date, set its status, and move the previous
+recommended version to `outdated`. The smoke test checks that the file stays valid.
+
 ## Controls
 
 | Action | Input |
@@ -209,6 +232,8 @@ Progress is shown live in the viewport.
 
 ```
 index.html            import map + root element
+versions.html         Version Status page (releases, changelogs, known issues)
+versions.json         version data shown on versions.html — edit this to update the page
 styles.css            UI styling (dark cyan lab theme, UI scaling, high contrast, reduced motion)
 serve.py              tiny static server
 tests/

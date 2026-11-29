@@ -112,6 +112,10 @@ export function TopBar({ ctrl, onHelp, onShortcuts, onLoad }) {
           <button className="iconbtn" onClick=${onShortcuts} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
             <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8"/><path d="M7 10h1M11 10h1M15 10h2M7 14h10" stroke="currentColor" strokeWidth="1.8"/></svg>
           </button>
+          <a className="iconbtn" href="versions.html" target="_blank" rel="noopener" data-version-status
+            title="Version status: releases, changelogs and known issues (opens in a new tab)" aria-label="Version status">
+            <svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><circle cx="7.5" cy="8.5" r="1.6" fill="currentColor"/></svg>
+          </a>
           <button className="iconbtn" onClick=${onHelp} title="Help & physics model">?</button>
         </div>
       </div>

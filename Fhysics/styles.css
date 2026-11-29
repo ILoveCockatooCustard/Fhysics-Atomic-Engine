@@ -81,6 +81,7 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line-2);
 .fps { font: 12px var(--mono); color: var(--green); min-width: 54px; text-align: right; }
 .iconbtn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line-2); background: rgba(255,255,255,0.04); display: grid; place-items: center; font-weight: 700; }
 .iconbtn:hover { background: rgba(94,240,255,0.12); }
+a.iconbtn { color: inherit; text-decoration: none; }
 
 /* tabs */
 .tabs { display: flex; border-bottom: 1px solid var(--line); flex-shrink: 0; }
