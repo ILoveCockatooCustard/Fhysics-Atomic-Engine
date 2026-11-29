@@ -7,6 +7,7 @@ Make sure not to skip any steps.
 
 ## Why do you want me to play it?
 First of all ITS FUN! and everyone loves EDUCATIONAL FUN!!! LOOK AT THISS...
-<img width="689" height="443" alt="image" src="https://github.com/user-attachments/assets/52ace7dd-bcaf-494f-8eaa-2c85e24b4146" />
-Thats a lot of glucose...
+<img width="590" height="581" alt="image" src="https://github.com/user-attachments/assets/9fd87986-3255-4ee0-ac3f-bbd99fb923b6" />
+
+Thats a lot of glucose/Uranium?
 
