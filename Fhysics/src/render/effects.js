@@ -17,7 +17,11 @@ uniform float uOpacity;
 varying vec3 vN;
 varying vec3 vV;
 void main() {
-  float rim = pow(1.0 - abs(dot(vN, vV)), 3.5);
+  // Clamp before pow(): where the sphere faces the camera, rounding can push |dot| a hair above 1,
+  // and pow() of a negative base is NaN. A single NaN pixel in the HDR target is smeared over the
+  // whole screen by the bloom blur chain, showing up as a black block around the reaction.
+  float facing = clamp(abs(dot(vN, vV)), 0.0, 1.0);
+  float rim = pow(1.0 - facing, 3.5);
   gl_FragColor = vec4(uColor * 1.5, rim * uOpacity);
   #include <colorspace_fragment>
 }`;
