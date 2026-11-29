@@ -13,6 +13,40 @@ import { Tutorial } from './Tutorial.js';
 import { VERSION } from '../app/controller.js';
 import { nuclideLabel, ELEMENT_BY_Z } from '../data/elements.js';
 import { Tag } from './widgets.js';
+import { MolToolbar, MolLegend, MolModelNote, ChemCard, MatterBadge, RecoveryBanner } from './MolOverlays.js';
+import { MOL_TOOLS } from '../molecular/molLab.js';
+
+// keys that only make sense for the nuclear simulation (ignored in Molecular / Chemistry mode)
+const NUCLEAR_ONLY = new Set(['b', 'l', ',', 'ArrowLeft', 'ArrowRight', 'Home', 'n', 'v', 'q', 'z', 'k', 'f', '+', '=', '-', '_', 'Tab']);
+
+/** Molecular-mode shortcuts. Returns true when the key was handled. */
+function molKey(ctrl, e) {
+  const lab = ctrl.mol;
+  const k = e.key;
+  const ctrlKey = e.ctrlKey || e.metaKey;
+  if (ctrlKey) {
+    const l = k.toLowerCase();
+    if (l === 'z' && !e.shiftKey) { e.preventDefault(); lab.undo(); return true; }
+    if (l === 'y' || (l === 'z' && e.shiftKey)) { e.preventDefault(); lab.redo(); return true; }
+    if (l === 'c') { if (!lab.selection.size) return false; e.preventDefault(); lab.copySelection(); return true; }
+    if (l === 'v') { if (!lab.clipboard) return false; e.preventDefault(); lab.paste(); return true; }
+    if (l === 'd') { e.preventDefault(); lab.duplicateSelection(); return true; }
+    if (l === 'a') { e.preventDefault(); lab.selectAll(); return true; }
+    return false;
+  }
+  if (e.altKey) return false;
+  if (/^[1-6]$/.test(k)) { lab.setTool(MOL_TOOLS[+k - 1].id); return true; }
+  if ((k === 'Delete' || k === 'Backspace') && lab.selection.size) { lab.deleteSelection(); return true; }
+  if (k === 'Escape' && (lab.selection.size || lab.pendingBond != null || lab.measure.atoms.length) && !ctrl.editorOpen && !ctrl.tutorial.open) {
+    lab.measure.atoms = []; lab.clearSelection(); return true;
+  }
+  if (!ctrl.molOnly()) return false; // in Sandbox the remaining keys keep their nuclear meaning
+  if (k === 'm' || k === 'M') { lab.setTool('measure'); return true; }
+  if (k === 't' || k === 'T') { lab.setView('labels', !lab.view.labels); ctrl.showToast(`Element labels ${lab.view.labels ? 'on' : 'off'}`); return true; }
+  if (k === 'g' || k === 'G') { lab.setSetting('gravity', !lab.sim.settings.gravity); return true; }
+  if (k === 'Enter' && lab.tool === 'aim') { lab.launch(); return true; }
+  return false;
+}
 
 const RAD_LABEL = { electron: 'e⁻', positron: 'e⁺', gamma: 'γ', neutrino: 'ν', neutron: 'n' };
 
@@ -52,10 +86,11 @@ function StateBadge({ ctrl }) {
     cls = 'review';
     text = ctrl.playback < 0 ? '◀◀ REWINDING' : ctrl.playback > 0 ? 'REPLAYING ▶▶' : `REVIEW — frame ${Math.round(tl.pos) + 1}/${tl.length} · Play resumes here`;
   } else {
-    text = st === 'playing' ? `RUNNING · ${ctrl.sim.settings.speed.toFixed(ctrl.sim.settings.speed < 1 ? 2 : 1)}×${ctrl.timeScale < 0.99 ? ' · SLOW-MO' : ''}`
+    text = st === 'playing' ? `RUNNING · ${ctrl.sim.settings.speed.toFixed(ctrl.sim.settings.speed < 1 ? 2 : 1)}×${ctrl.timeScale < 0.99 ? ' · SLOW-MO' : ''}${ctrl.molecularActive() && ctrl.mol.sim.lagging ? ' · heavy scene (slowed)' : ''}`
       : st === 'paused' ? 'PAUSED' : 'STOPPED — press Play to start';
   }
-  return html`<div className=${`state-badge ${cls}`}><span className="dot"></span>${text}<span className="t">t = ${ctrl.sim.time.toFixed(2)} s</span>
+  const t = ctrl.molOnly() ? ctrl.mol.sim.time : ctrl.sim.time;
+  return html`<div className=${`state-badge ${cls}`}><span className="dot"></span>${text}<span className="t">t = ${t.toFixed(2)} s</span>
     ${ctrl.demo?.title ? html`<span className="demo-tag">demo: ${ctrl.demo.title}</span>` : null}</div>`;
 }
 
@@ -75,6 +110,20 @@ function HelpModal({ onClose, onShortcuts }) {
       <div className="modal" onClick=${(e) => e.stopPropagation()}>
         <header><h2>Nucleus Engine ${VERSION} — guide & physics model</h2><button className="iconbtn" onClick=${onClose} aria-label="Close">✕</button></header>
         <div className="modal-body">
+          <h3>New in 4.0 — the Molecular Update</h3>
+          <ul>
+            <li><b>Simulation modes</b> (top bar): Nuclear Physics, Molecular Physics, Chemistry Laboratory and a Free Sandbox showing both worlds. Nuclear and molecular physics are separate models: in the Sandbox they share the view but do not interact.</li>
+            <li><b>Molecular builder</b>: place atoms of any element, bond them (single, double, triple or ionic), move and rotate them, Auto-arrange into VSEPR geometries, undo / redo, copy / paste / duplicate, save to My molecules, export and import JSON. Formula and molecular mass update live. Valence checks flag unusual structures — passing them does <b>not</b> mean a molecule is stable or exists.</li>
+            <li><b>Library</b> of molecules (water to caffeine, NaCl as formula unit and lattice), <b>launcher</b> with trajectory preview, <b>states of matter</b>, <b>crystal structures</b>, <b>measuring instruments</b> with CSV export, <b>challenges</b> and automatic session <b>recovery</b>.</li>
+            <li><b>Chemistry Laboratory</b>: predefined, balanced textbook reactions. Bonds break and form while every atom is kept; ΔH values are literature data. The engine does not predict reactions.</li>
+          </ul>
+          <h3>Molecular model <${Tag} kind="illu">illustrative<//></h3>
+          <ul>
+            <li>Lengths are real ångström: bond lengths from covalent radii (shorter for double / triple bonds), bond angles from VSEPR (lone pairs give water 104.5° and ammonia 107°), atom sizes from van der Waals radii, colours from the CPK scheme, masses from standard atomic weights <${Tag} kind="data">data<//>.</li>
+            <li>Dynamics are simplified: harmonic bond and angle springs, softened Lennard-Jones contacts, softened Coulomb forces between ions, impulse collisions with adjustable elasticity (momentum always conserved), and a Langevin heat bath for Brownian motion. Bonds can vibrate but never break outside the reaction demonstrations.</li>
+            <li>Time is slowed enormously (real bond vibrations take ~10 femtoseconds), so speeds, energies, pressures and temperatures are simulation units. Temperatures are "illustrative kelvin" (K*, k<sub>B</sub> = 1 sim unit); the states-of-matter particles melt near 200 K*.</li>
+            <li>Reaction demonstrations rearrange all bonds at once along a scripted path. Real reactions proceed through intermediate steps, need suitable conditions and are often slow; nothing here describes how to carry them out.</li>
+          </ul>
           <h3>New in 3.0</h3>
           <ul>
             <li><b>Quantum view</b> (<kbd>Q</kbd>): electron clouds sampled from s, p, d and f orbitals. The angular shapes are exact; radial parts are hydrogen-like <${Tag} kind="est">approximation<//>. Electron configurations follow the Madelung rule plus the known exceptions (Cr, Cu, Pd, Au, …).</li>
@@ -138,6 +187,8 @@ export function App({ ctrl }) {
   const fileRef = useRef(null);
 
   const onSelectElement = useCallback((Z) => {
+    // in the molecular modes the periodic table picks the element for the Atom tool
+    if (ctrl.molOnly() || (ctrl.mode === 'sandbox' && ctrl.ui.leftTab === 'mbuild')) { ctrl.mol.setElement(Z); return; }
     const el = ELEMENT_BY_Z[Z];
     const iso = el.isotopes[0];
     ctrl.setSelection({ Z, A: iso.A, isomer: iso.isomer });
@@ -161,6 +212,10 @@ export function App({ ctrl }) {
       }
       const k = e.key;
       const ctrlKey = e.ctrlKey || e.metaKey;
+      if (ctrl.molecularActive()) {
+        if (molKey(ctrl, e)) return;
+        if (ctrl.molOnly() && NUCLEAR_ONLY.has(k.length === 1 ? k.toLowerCase() : k)) return;
+      }
       if (ctrlKey && (k === 's' || k === 'S')) { e.preventDefault(); ctrl.saveExperiment(); return; }
       if (ctrlKey && (k === 'o' || k === 'O')) { e.preventDefault(); openLoad(); return; }
       if (ctrlKey || e.altKey) return;
@@ -227,18 +282,24 @@ export function App({ ctrl }) {
           ? html`<${CinematicHUD} ctrl=${ctrl} />`
           : html`
             <${StateBadge} ctrl=${ctrl} />
-            ${!ctrl.perfOpen && html`<div className="vp-hint">Drag: orbit · Right-drag: pan · Wheel: zoom · Shift+click: place atom · <kbd>?</kbd> shortcuts</div>`}
-            <${Legend} />
-            <div className="model-note">
-              <${Tag} kind="data">data<//> quantitative · <${Tag} kind="est">estimate<//> SEMF / heuristic · <${Tag} kind="illu">illustrative<//> visual model
-              <button className="linkbtn" onClick=${() => setHelp(true)}>learn more</button>
-            </div>
-            <${ColorLegend} ctrl=${ctrl} />
-            <${ScaleHUD} ctrl=${ctrl} />
-            <${StellarCard} ctrl=${ctrl} />
-            ${!ctrl.stellar && html`<${ObjectivesCard} ctrl=${ctrl} />`}
-            ${tableOpen && html`<div className="ptable-drawer"><${PeriodicTable} selectedZ=${ctrl.selection.Z} onSelect=${onSelectElement} onClose=${closeTable} /></div>`}
-            <${TimelineBar} ctrl=${ctrl} tableOpen=${tableOpen} onOpenTable=${() => setTableOpen((v) => !v)} />`}
+            ${!ctrl.perfOpen && html`<div className="vp-hint">${ctrl.molOnly()
+              ? html`Drag empty space: orbit · Right-drag: pan · Wheel: zoom · <kbd>1</kbd>–<kbd>6</kbd> tools · <kbd>Ctrl+Z</kbd> undo · <kbd>?</kbd> shortcuts`
+              : html`Drag: orbit · Right-drag: pan · Wheel: zoom · Shift+click: place atom · <kbd>?</kbd> shortcuts`}</div>`}
+            ${ctrl.nuclearActive() && html`
+              <${Legend} />
+              <div className=${`model-note ${ctrl.mode === 'sandbox' ? 'sandbox' : ''}`}>
+                <${Tag} kind="data">data<//> quantitative · <${Tag} kind="est">estimate<//> SEMF / heuristic · <${Tag} kind="illu">illustrative<//> visual model
+                <button className="linkbtn" onClick=${() => setHelp(true)}>learn more</button>
+              </div>
+              <${ColorLegend} ctrl=${ctrl} />
+              <${ScaleHUD} ctrl=${ctrl} />
+              <${StellarCard} ctrl=${ctrl} />`}
+            ${ctrl.molOnly() && html`<${MolLegend} ctrl=${ctrl} /><${MolModelNote} ctrl=${ctrl} onHelp=${() => setHelp(true)} />`}
+            ${ctrl.molecularActive() && html`<${MolToolbar} ctrl=${ctrl} /><${ChemCard} ctrl=${ctrl} /><${MatterBadge} ctrl=${ctrl} />`}
+            ${!ctrl.stellar && ctrl.mode === 'nuclear' && html`<${ObjectivesCard} ctrl=${ctrl} />`}
+            ${tableOpen && html`<div className="ptable-drawer"><${PeriodicTable} selectedZ=${ctrl.molOnly() ? ctrl.mol.element : ctrl.selection.Z} onSelect=${onSelectElement} onClose=${closeTable} /></div>`}
+            ${ctrl.nuclearActive() && html`<${TimelineBar} ctrl=${ctrl} tableOpen=${tableOpen} onOpenTable=${() => setTableOpen((v) => !v)} />`}
+            <${RecoveryBanner} ctrl=${ctrl} />`}
         ${ctrl.perfOpen && html`<${PerfHUD} ctrl=${ctrl} />`}
         <${Toast} ctrl=${ctrl} />
         ${dragOver && html`<div className="drop-zone">Drop a Nucleus Engine experiment (.json) to load it</div>`}

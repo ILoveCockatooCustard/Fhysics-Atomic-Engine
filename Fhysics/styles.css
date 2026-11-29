@@ -552,3 +552,110 @@ input.seed { width: 104px; font-family: var(--mono); }
   .tl-readout { min-width: 110px; }
   .shortcuts { grid-template-columns: 1fr 1fr; }
 }
+
+/* ================================================================ v4.0 — the Molecular Update */
+:root { --blue: #4b8bff; --exo: #ffb36b; --endo: #8cc4ff; }
+.mol-toolbar, .mol-legend, .chem-card, .recovery, .mol-label { zoom: var(--ui-scale); }
+
+/* simulation-mode switch (top bar) */
+.mode-switch { display: flex; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; flex-shrink: 0; background: rgba(255,255,255,0.02); }
+.mode-switch button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 7px 11px; color: var(--ink-2); font-size: 12px; font-weight: 600; white-space: nowrap; border-right: 1px solid var(--line); }
+.mode-switch button:last-child { border-right: 0; }
+.mode-switch button:hover { background: rgba(94,240,255,0.08); }
+.mode-switch button.on { color: var(--cyan); background: linear-gradient(180deg, rgba(94,240,255,0.22), rgba(94,240,255,0.08)); box-shadow: inset 0 -2px 0 var(--cyan); }
+.mode-icon { font-size: 15px; line-height: 1; }
+@media (max-width: 1840px) { .mode-switch button { padding: 7px 8px; } }
+@media (max-width: 1640px) { .mode-label { display: none; } .mode-switch button { padding: 7px 10px; } }
+/* the top bar never squeezes its buttons: it scrolls instead, and the brand text gives way first */
+.topbar > .brand, .topbar > .mode-switch, .topbar > .topright, .tbtn, .transport > .chip { flex-shrink: 0; }
+@media (max-width: 1760px) {
+  .brand-name { font-size: 0; letter-spacing: 0; }
+  .brand-name .ver { font-size: 10px; margin-left: 0; }
+  .topbar { gap: 10px; }
+  .transport { gap: 6px; }
+}
+
+/* tabs with more than four entries wrap onto two rows */
+.tabs.many { flex-wrap: wrap; }
+.tabs.many button { flex: 1 0 30%; padding: 8px 4px; font-size: 12px; }
+
+/* element picker */
+.el-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.el-chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; border-radius: 7px; border: 1px solid var(--line-2); background: rgba(255,255,255,0.03); font-weight: 700; font-size: 12px; }
+.el-chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+.el-chip.on { border-color: var(--cyan); background: rgba(94,240,255,0.16); color: var(--cyan); }
+.btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.btn-grid .btn { padding: 5px 4px; }
+.rot-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 8px; font-size: 11px; }
+.rot-row .btn { padding: 3px 7px; }
+.name-row { display: flex; gap: 6px; margin: 8px 0 4px; }
+.btn.on-btn { background: rgba(94,240,255,0.2); border-color: var(--cyan); color: var(--cyan); }
+.valence p { margin: 4px 0; font-size: 12px; }
+.mol-tools button { font-size: 11px; padding: 6px 2px; }
+.seg.mol-tools { flex-wrap: wrap; }
+.seg.mol-tools button { flex: 1 0 32%; }
+
+/* library */
+.search.wide { width: 100%; margin-bottom: 6px; }
+.mol-list { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow-y: auto; }
+.mol-item { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: rgba(255,255,255,0.02); }
+.mol-item.mine { border-left: 3px solid var(--yellow); }
+.mol-item p { margin: 4px 0; font-size: 11px; color: var(--ink-2); }
+.mol-item .btn-row { margin-top: 4px; }
+.mol-item-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.mol-formula { font: 600 13px var(--mono); color: var(--cyan); white-space: nowrap; }
+.mol-rows { display: flex; flex-direction: column; gap: 2px; max-height: 420px; overflow-y: auto; }
+.mol-rows .prow { grid-template-columns: 1.4fr 1fr 0.8fr; }
+.swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.cpk-note { font-size: 11px; color: var(--ink-3); margin-top: 6px; }
+.cpk-note span { font-weight: 700; margin: 0 2px; }
+
+/* matter & crystals */
+.matter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.matter-grid .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 11px; min-height: 46px; justify-content: center; }
+.mg-icon { font-size: 14px; color: var(--cyan); }
+
+/* chemistry */
+.chem-eq { font-weight: 700; font-size: 15px; color: var(--cyan); margin: 4px 0 6px; line-height: 1.35; }
+.chem-eq.big { font-size: 17px; }
+.exo { color: var(--exo); font-size: 12px; }
+.endo { color: var(--endo); font-size: 12px; }
+.chem-item .lib-head.static { cursor: default; padding-right: 74px; }
+.energy-profile { width: 100%; height: auto; color: var(--ink-2); margin: 4px 0; }
+.energy-profile .ep-t { font-size: 9px; fill: var(--ink-3); }
+.energy-profile .ep-dh { font: 700 11px var(--font); }
+.cons-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
+.cons-table th, .cons-table td { text-align: left; padding: 3px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.cons-table th { color: var(--ink-3); font-weight: 600; font-size: 11px; }
+.cons-table tfoot td { color: #7ff0ae; font-size: 11px; border: 0; }
+.rrow.static { cursor: default; }
+.challenges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.challenges li { display: flex; gap: 8px; align-items: flex-start; }
+.challenges li.done b { color: #7ff0ae; }
+
+/* viewport overlays */
+.mol-toolbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 12px;
+  background: rgba(4,10,20,0.9); border: 1px solid var(--line-2); backdrop-filter: blur(6px); max-width: calc(100% - 24px); }
+.mol-toolbar.raised { bottom: 60px; }
+.mol-toolbar .tl-btn.wide { width: auto; padding: 0 8px; display: inline-flex; gap: 5px; align-items: center; font-size: 12px; }
+.mol-toolbar .tl-btn.on { background: rgba(94,240,255,0.2); border-color: var(--cyan); color: #eaffff; }
+.mt-sep { width: 1px; height: 22px; background: var(--line-2); margin: 0 3px; }
+.mt-el { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); font: 600 12px var(--mono); color: var(--ink); }
+.mt-el i { width: 9px; height: 9px; border-radius: 50%; }
+.mt-hint { font-size: 11px; color: var(--ink-3); max-width: 300px; line-height: 1.25; margin-left: 4px; }
+@media (max-width: 1640px) { .mt-label, .mt-hint { display: none; } }
+.legend-box.mol-legend { bottom: 112px; grid-template-columns: auto auto; }
+.model-note.raised, .legend-box.mol-legend.raised { display: none; }
+.chem-card { position: absolute; top: 54px; right: 12px; width: 330px; z-index: 4; padding: 10px 14px; border-radius: 12px; font-size: 12px;
+  background: rgba(6,12,24,0.92); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+.chem-card.matter { width: 240px; }
+.chem-card .btn { margin-top: 6px; }
+.recovery { position: absolute; top: 50px; left: 12px; z-index: 7; display: flex; gap: 8px; align-items: center; padding: 7px 12px; border-radius: 10px; font-size: 12px;
+  background: rgba(8,18,34,0.96); border: 1px solid rgba(255,200,61,0.55); box-shadow: 0 8px 24px rgba(0,0,0,0.5); max-width: 70%; }
+
+/* molecular labels (element, bond length, bond angle, measurement) */
+.mol-label { position: absolute; left: 0; top: 0; display: none; padding: 0 4px; border-radius: 4px; font: 600 10px var(--font); color: #eaf6ff; white-space: nowrap; pointer-events: none;
+  background: rgba(2,8,18,0.55); border: 1px solid rgba(94,240,255,0.2); text-shadow: 0 1px 2px #000; }
+.mol-label.len { color: #9ff7ff; font-weight: 500; }
+.mol-label.ang { color: #ffd97a; font-weight: 500; }
+.mol-label.measure { font-size: 12px; color: #ffd166; border-color: rgba(255,209,102,0.6); background: rgba(20,14,0,0.75); }

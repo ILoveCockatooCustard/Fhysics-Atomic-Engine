@@ -6,6 +6,7 @@ import { PRESETS } from '../data/presets.js';
 import { CATEGORY_COLORS } from './PeriodicTable.js';
 import { AtomBuilder } from './AtomBuilder.js';
 import { StellarSection } from './Stellar.js';
+import { MolBuilderPanel, MolLibraryPanel, LauncherPanel, MatterPanel, CrystalPanel, MolViewPanel, ChemPanel } from './MolPanels.js';
 
 function isoTag(iso) {
   if (iso.stable) return html`<${Tag} kind="stable">stable<//>`;
@@ -254,18 +255,34 @@ function EnvironmentPanel({ ctrl }) {
     </div>`;
 }
 
+/** Left-panel tabs per simulation mode. */
+export const LEFT_TABS = {
+  nuclear: [['spawn', 'Spawn'], ['build', 'Build'], ['presets', 'Presets'], ['env', 'Environment']],
+  molecular: [['mbuild', 'Build'], ['mlib', 'Library'], ['launch', 'Launch'], ['matter', 'Matter'], ['crystal', 'Crystals'], ['mview', 'View']],
+  chemistry: [['chem', 'Reactions'], ['mlib', 'Library'], ['mbuild', 'Build'], ['mview', 'View']],
+  sandbox: [['spawn', 'Nuclear'], ['mlib', 'Molecules'], ['mbuild', 'Build'], ['launch', 'Launch'], ['mview', 'View'], ['env', 'Env']],
+};
+
 export function LeftPanel({ ctrl, onOpenTable, tableOpen }) {
-  const tab = ctrl.ui.leftTab;
+  const tabs = LEFT_TABS[ctrl.mode] || LEFT_TABS.nuclear;
+  const tab = tabs.some(([k]) => k === ctrl.ui.leftTab) ? ctrl.ui.leftTab : tabs[0][0];
   const setTab = (k) => ctrl.setTab('leftTab', k);
   return html`
     <aside className="sidebar left" aria-label="Scene controls">
-      <nav className="tabs" role="tablist" aria-label="Left panel">
-        ${[['spawn', 'Spawn'], ['build', 'Build'], ['presets', 'Presets'], ['env', 'Environment']].map(([k, label]) => html`
+      <nav className=${`tabs ${tabs.length > 4 ? 'many' : ''}`} role="tablist" aria-label="Left panel">
+        ${tabs.map(([k, label]) => html`
           <button key=${k} role="tab" aria-selected=${tab === k} data-tab=${k} className=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${label}</button>`)}
       </nav>
       ${tab === 'spawn' && html`<${SpawnPanel} ctrl=${ctrl} onOpenTable=${onOpenTable} tableOpen=${tableOpen} />`}
       ${tab === 'build' && html`<${AtomBuilder} ctrl=${ctrl} />`}
       ${tab === 'presets' && html`<${PresetsPanel} ctrl=${ctrl} />`}
       ${tab === 'env' && html`<${EnvironmentPanel} ctrl=${ctrl} />`}
+      ${tab === 'mbuild' && html`<${MolBuilderPanel} ctrl=${ctrl} onOpenTable=${onOpenTable} />`}
+      ${tab === 'mlib' && html`<${MolLibraryPanel} ctrl=${ctrl} />`}
+      ${tab === 'launch' && html`<${LauncherPanel} ctrl=${ctrl} />`}
+      ${tab === 'matter' && html`<${MatterPanel} ctrl=${ctrl} />`}
+      ${tab === 'crystal' && html`<${CrystalPanel} ctrl=${ctrl} />`}
+      ${tab === 'mview' && html`<${MolViewPanel} ctrl=${ctrl} />`}
+      ${tab === 'chem' && html`<${ChemPanel} ctrl=${ctrl} />`}
     </aside>`;
 }

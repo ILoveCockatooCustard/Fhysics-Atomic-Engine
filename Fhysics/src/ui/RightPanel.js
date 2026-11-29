@@ -8,6 +8,7 @@ import { bindingEnergy, decayQInfo } from '../physics/nuclear.js';
 import { RADIATION_STYLE } from '../physics/bodies.js';
 import { LIBRARY, LIBRARY_GROUPS } from '../data/library.js';
 import { QuantumPanel } from './Quantum.js';
+import { MolInspector, MeasurePanel, ChemHistory, ChallengesPanel, MolLogPanel } from './MolInspector.js';
 
 function Row({ k, v, tag }) {
   return html`<div className="kv"><span>${k}</span><b>${v}${tag ? html` ${tag}` : null}</b></div>`;
@@ -351,20 +352,33 @@ function EventLog({ ctrl }) {
   <//>`;
 }
 
-const TABS = [['inspect', 'Inspect'], ['stats', 'Statistics'], ['reactions', 'Reactions'], ['log', 'Log']];
+/** Right-panel tabs per simulation mode. */
+export const RIGHT_TABS = {
+  nuclear: [['inspect', 'Inspect'], ['stats', 'Statistics'], ['reactions', 'Reactions'], ['log', 'Log']],
+  molecular: [['minspect', 'Inspect'], ['measure', 'Measure'], ['goals', 'Goals'], ['mlog', 'Log']],
+  chemistry: [['chemlog', 'Reactions'], ['minspect', 'Inspect'], ['measure', 'Measure'], ['goals', 'Goals'], ['mlog', 'Log']],
+  sandbox: [['inspect', 'Nuclear'], ['minspect', 'Molecular'], ['measure', 'Measure'], ['reactions', 'Reactions'], ['log', 'Log']],
+};
 
 export function RightPanel({ ctrl }) {
-  const tab = ctrl.ui.rightTab;
+  const tabs = RIGHT_TABS[ctrl.mode] || RIGHT_TABS.nuclear;
+  const tab = tabs.some(([k]) => k === ctrl.ui.rightTab) ? ctrl.ui.rightTab : tabs[0][0];
   const setTab = (k) => ctrl.setTab('rightTab', k);
+  const count = (k) => (k === 'reactions' ? ctrl.sim.reactions.length : k === 'chemlog' ? ctrl.mol.chemHistory.length : 0);
   return html`<aside className="sidebar right" aria-label="Inspector and statistics">
-    <nav className="tabs" role="tablist" aria-label="Right panel">
-      ${TABS.map(([k, label]) => html`<button key=${k} role="tab" aria-selected=${tab === k} data-tab=${k} className=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${label}${k === 'reactions' && ctrl.sim.reactions.length ? html`<span className="tab-count">${ctrl.sim.reactions.length}</span>` : null}</button>`)}
+    <nav className=${`tabs ${tabs.length > 4 ? 'many' : ''}`} role="tablist" aria-label="Right panel">
+      ${tabs.map(([k, label]) => html`<button key=${k} role="tab" aria-selected=${tab === k} data-tab=${k} className=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${label}${count(k) ? html`<span className="tab-count">${count(k)}</span>` : null}</button>`)}
     </nav>
     <div className="panel-body">
       ${tab === 'inspect' && html`<${Inspector} ctrl=${ctrl} /><${ParticleList} ctrl=${ctrl} />`}
       ${tab === 'stats' && html`<${Stats} ctrl=${ctrl} /><${Graphs} ctrl=${ctrl} />`}
       ${tab === 'reactions' && html`<${ReactionHistory} ctrl=${ctrl} /><${ReactionLibrary} ctrl=${ctrl} />`}
       ${tab === 'log' && html`<${EventLog} ctrl=${ctrl} />`}
+      ${tab === 'minspect' && html`<${MolInspector} ctrl=${ctrl} />`}
+      ${tab === 'measure' && html`<${MeasurePanel} ctrl=${ctrl} />`}
+      ${tab === 'chemlog' && html`<${ChemHistory} ctrl=${ctrl} />`}
+      ${tab === 'goals' && html`<${ChallengesPanel} ctrl=${ctrl} />`}
+      ${tab === 'mlog' && html`<${MolLogPanel} ctrl=${ctrl} />`}
     </div>
   </aside>`;
 }

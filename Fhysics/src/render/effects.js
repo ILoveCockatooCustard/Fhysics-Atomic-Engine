@@ -42,6 +42,13 @@ const STYLE = {
   collision: { wave: false, ring: true, light: false, radius: 0.9, dur: 0.3, flash: 1.1, sparks: 14 },
   scatter: { wave: false, ring: false, light: false, radius: 0.6, dur: 0.2, flash: 0.7, sparks: 5 },
   launch: { wave: false, ring: true, light: false, radius: 1.2, dur: 0.4, flash: 1 },
+  // molecular modes (4.0)
+  chemExo: { wave: true, ring: true, light: false, radius: 5, dur: 1.2, flash: 5, sparks: 30 },
+  chemEndo: { wave: true, ring: true, light: false, radius: 4, dur: 1.4, flash: 3 },
+  bondBreak: { wave: false, ring: false, light: false, radius: 0.5, dur: 0.25, flash: 1.2, sparks: 6 },
+  bondForm: { wave: false, ring: true, light: false, radius: 0.6, dur: 0.3, flash: 1.0 },
+  bump: { wave: false, ring: true, light: false, radius: 0.8, dur: 0.3, flash: 0.8, sparks: 4 },
+  impact: { wave: false, ring: true, light: false, radius: 1.6, dur: 0.5, flash: 2.2, sparks: 16 },
 };
 // Radial spark bursts and camera shake for the big reactions.
 const BURST = { fusion: 36, fission: 90, alpha: 14, decay: 10, capture: 12, annihilation: 10 };

@@ -4,16 +4,51 @@
   "launchUrl": "index.html",
   "versions": [
     {
-      "version": "3.0.1",
-      "name": "Rendering patch",
+      "version": "4.0.0",
+      "name": "The Molecular Update",
       "status": "upcoming",
       "date": null,
       "tag": null,
-      "summary": "Patch release in preparation. These changes are already on the main branch, which is what the live site runs.",
+      "summary": "Molecular physics, chemistry and states of matter next to the nuclear sandbox. On the main branch (what the live site runs); not yet tagged as a release.",
       "changelog": [
-        "Fixed: a black block (sometimes the whole frame) covered fusion, fission and other shockwave effects on the Medium, High and Ultra graphics presets. The shockwave shader could output NaN where it faced the camera, and the bloom blur spread it across the screen.",
-        "Added: this Version Status page, driven by versions.json.",
-        "Added: a Version status button in the engine's top bar."
+        "Simulation modes in the top bar: Nuclear Physics, Molecular Physics, Chemistry Laboratory and a Free Sandbox showing both worlds. The nuclear and molecular models stay separate.",
+        "3-D molecule builder: place atoms of any element, single / double / triple and ionic bonds, move and rotate atoms and molecules, Auto-arrange (VSEPR bond angles, covalent bond lengths), delete, duplicate, copy / paste, multi-selection, undo / redo.",
+        "Live formula and molecular mass; educational valence checks that flag unrealistic structures (and say clearly that passing them does not mean a molecule is stable).",
+        "Molecular library of 20 structures, from water to caffeine and glucose, including sodium chloride as a formula unit and as an ionic lattice. The library is a separate data file.",
+        "My molecules: name, save, export and import custom molecules (JSON); collections stay in the browser.",
+        "Molecular launcher: aim with the mouse, trajectory preview with wall bounces, speed and count controls, target selection, elastic / inelastic collisions with logged energy transfer, slow-motion impacts.",
+        "Molecular physics engine: velocity-Verlet integration, bond and angle springs, softened Lennard-Jones contacts, ions, momentum-conserving collision impulses, Langevin heat bath (Brownian motion), spatial-hash collision detection, numerical safeguards and particle limits.",
+        "Chemistry Laboratory: ten predefined, balanced reaction demonstrations with bonds breaking and forming, a conservation-of-atoms table, energy profiles with literature ΔH values and a reaction history kept separate from nuclear reactions.",
+        "States of matter: solid, liquid, gas, melting, freezing, evaporation, condensation, diffusion and Brownian motion, with temperature, chamber-volume and density controls and a phase readout.",
+        "Crystal generator: simple cubic, body-centred cubic, face-centred cubic, sodium chloride, diamond and graphite, with adjustable size.",
+        "Molecular rendering: ball-and-stick, space-filling, wireframe, electron-cloud illustration, element / bond-length / bond-angle labels, temperature colouring, velocity vectors, trails; CPK colours.",
+        "Instruments: distance, bond angle, molecular mass, velocity, illustrative temperature and pressure (with the ideal-gas value), collision counter, energy and temperature graphs, CSV export.",
+        "Experiment challenges, a molecular tutorial, automatic session recovery, adjustable chamber dimensions and new camera controls (zoom to molecule, axis views, auto-rotate).",
+        "Rendering reliability: a sanitize pass removes NaN / Infinity before the bloom chain, so no single bad pixel can black out the frame; the 3.0.1 shader clamp is kept and both are covered by automated tests on all four graphics presets.",
+        "Save files are format version 4 (mode + molecular scene); version 2 and 3 files still load.",
+        "Version Status page (versions.html, driven by versions.json) and a Version status button in the top bar.",
+        "Automated tests: 9 suites, 287 checks."
+      ],
+      "knownIssues": [
+        {
+          "title": "Ring shapes are approximate",
+          "detail": "The geometry arranger models bond lengths, bond angles and planarity of conjugated systems, but not torsion angles in general, so puckered rings such as glucose come out only roughly right."
+        },
+        {
+          "title": "Very large molecular scenes run slower than real time",
+          "detail": "Above about 1,500 atoms the molecular simulation reduces its sub-steps per frame and the status badge reports \"heavy scene (slowed)\" rather than becoming unstable."
+        }
+      ]
+    },
+    {
+      "version": "3.0.1",
+      "name": "Rendering patch",
+      "status": "recommended",
+      "date": "2026-11-29",
+      "tag": "v3.0.1",
+      "summary": "Fixes the black block that could cover fusion and fission effects. The latest tagged release.",
+      "changelog": [
+        "Fixed: a black block (sometimes the whole frame) covered fusion, fission and other shockwave effects on the Medium, High and Ultra graphics presets. The shockwave shader could output NaN where it faced the camera, and the bloom blur spread it across the screen."
       ],
       "knownIssues": []
     },
@@ -53,7 +88,7 @@
       "status": "outdated",
       "date": null,
       "tag": null,
-      "summary": "Added the tools for building and studying experiments. All of these features are still in 3.0.",
+      "summary": "Added the tools for building and studying experiments. All of these features are still in 3.x and 4.0.",
       "changelog": [
         "Atom builder for custom nuclides.",
         "Particle inspector.",
@@ -61,7 +96,7 @@
         "Speed and energy colouring.",
         "Timeline with rewind.",
         "Reaction library.",
-        "Save and load experiments (format version 2, still loadable in 3.0).",
+        "Save and load experiments (format version 2, still loadable in 4.0).",
         "Cinematic mode.",
         "Performance monitor."
       ],

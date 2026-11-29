@@ -3,6 +3,7 @@ import { html, useState } from './lib.js';
 import { Slider } from './widgets.js';
 import { GRAPHICS_PRESETS } from '../render/renderer.js';
 import { VERSION } from '../app/controller.js';
+import { ModeSwitch } from './MolOverlays.js';
 
 function ScreenshotMenu({ ctrl, onClose }) {
   const [transparent, setTransparent] = useState(false);
@@ -28,6 +29,10 @@ export function TopBar({ ctrl, onHelp, onShortcuts, onLoad }) {
   const [shotOpen, setShotOpen] = useState(false);
   const s = ctrl.sim.settings;
   const st = ctrl.state;
+  const molOnly = ctrl.molOnly();
+  const ms = ctrl.mol.sim.settings;
+  const gravityOn = molOnly ? ms.gravity : s.gravity;
+  const toggleGravity = () => { if (molOnly) ctrl.mol.setSetting('gravity', !ms.gravity); else ctrl.set('gravity', !s.gravity); };
   return html`
     <header className="topbar">
       <div className="brand">
@@ -44,6 +49,7 @@ export function TopBar({ ctrl, onHelp, onShortcuts, onLoad }) {
           <div className="brand-sub">Interactive atomic sandbox</div>
         </div>
       </div>
+      <${ModeSwitch} ctrl=${ctrl} />
 
       <div className="transport">
         <button className=${`tbtn play ${st === 'playing' ? 'active' : ''}`} onClick=${() => ctrl.play()} title="Play (Space)">
@@ -66,21 +72,30 @@ export function TopBar({ ctrl, onHelp, onShortcuts, onLoad }) {
             onChange=${(v) => ctrl.set('speed', v)} format=${(v) => `${v.toFixed(v < 1 ? 2 : 1)}×`}
             hint="Simulation speed (0.1× – 10×)" />
         </div>
-        <button className=${`chip ${s.gravity ? 'on' : ''}`} onClick=${() => ctrl.set('gravity', !s.gravity)} title="Sandbox gravity (pulls particles to the floor)">
+        <button className=${`chip ${gravityOn ? 'on' : ''}`} onClick=${toggleGravity} title=${molOnly ? 'Gravity in the molecular chamber' : 'Sandbox gravity (pulls particles to the floor)'}>
           <span className="chip-dot"></span>Gravity
         </button>
-        <button className=${`chip ${s.slowMo ? 'on' : ''}`} onClick=${() => ctrl.set('slowMo', !s.slowMo)} title="Cinematic slow motion when fusion/fission happens">
-          <span className="chip-dot"></span>Slow-mo
-        </button>
+        ${molOnly
+          ? html`<button className=${`chip ${ctrl.mol.launcher.slowMo ? 'on' : ''}`} onClick=${() => ctrl.mol.setLauncher('slowMo', !ctrl.mol.launcher.slowMo)} title="Slow motion when a launched molecule hits something">
+              <span className="chip-dot"></span>Slow-mo
+            </button>`
+          : html`<button className=${`chip ${s.slowMo ? 'on' : ''}`} onClick=${() => ctrl.set('slowMo', !s.slowMo)} title="Cinematic slow motion when fusion/fission happens">
+              <span className="chip-dot"></span>Slow-mo
+            </button>`}
         <button className=${`chip ${s.sound ? 'on' : ''}`} onClick=${() => ctrl.set('sound', !s.sound)} title="Sound effects">
           <span className="chip-dot"></span>Sound
         </button>
-        <button className=${`chip ${s.quantumMode ? 'on' : ''}`} data-quantum onClick=${() => ctrl.set('quantumMode', !s.quantumMode)} title="Quantum view: s, p, d, f orbitals (Q)" aria-pressed=${s.quantumMode}>
-          <span className="chip-dot"></span>Quantum
-        </button>
-        <button className=${`chip ${s.cloudChamber ? 'on' : ''}`} onClick=${() => ctrl.set('cloudChamber', !s.cloudChamber)} title="Cloud-chamber tracks (K)" aria-pressed=${s.cloudChamber}>
-          <span className="chip-dot"></span>Chamber
-        </button>
+        ${molOnly
+          ? html`<button className=${`chip ${ms.thermostat ? 'on' : ''}`} onClick=${() => ctrl.mol.setSetting('thermostat', !ms.thermostat)} title="Thermal bath: Brownian motion at the set temperature" aria-pressed=${ms.thermostat}>
+              <span className="chip-dot"></span>Heat bath
+            </button>`
+          : html`
+            <button className=${`chip ${s.quantumMode ? 'on' : ''}`} data-quantum onClick=${() => ctrl.set('quantumMode', !s.quantumMode)} title="Quantum view: s, p, d, f orbitals (Q)" aria-pressed=${s.quantumMode}>
+              <span className="chip-dot"></span>Quantum
+            </button>
+            <button className=${`chip ${s.cloudChamber ? 'on' : ''}`} onClick=${() => ctrl.set('cloudChamber', !s.cloudChamber)} title="Cloud-chamber tracks (K)" aria-pressed=${s.cloudChamber}>
+              <span className="chip-dot"></span>Chamber
+            </button>`}
       </div>
 
       <div className="topright">

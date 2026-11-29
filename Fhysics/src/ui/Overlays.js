@@ -110,6 +110,11 @@ export const SHORTCUTS = [
     ['Z', 'Microscope: chamber → atom → nucleus'], ['K', 'Cloud-chamber tracks'], ['T', 'Labels: off → element → isotope'],
     ['+ / −', 'Visual particle size'], ['C', 'Cinematic fullscreen'], ['P', 'Periodic table'], ['F2', 'Performance monitor'],
   ]],
+  ['Molecular & Chemistry modes', [
+    ['1 – 6', 'Tools: select, atom, bond, erase, measure, aim'], ['Ctrl + Z / Ctrl + Y', 'Undo / redo'], ['Ctrl + C / Ctrl + V', 'Copy / paste molecules'],
+    ['Ctrl + D', 'Duplicate selection'], ['Ctrl + A', 'Select all molecules'], ['Shift + click', 'Add to the selection'], ['Alt + drag', 'Rotate the selection'],
+    ['Del', 'Delete selected molecules'], ['M', 'Measure tool'], ['T', 'Element labels'], ['Enter', 'Launch (aim tool)'], ['P', 'Periodic table → Atom tool'],
+  ]],
   ['Files & help', [
     ['Ctrl + S', 'Save experiment'], ['Ctrl + O', 'Load experiment'], ['E', 'Experiment editor'], ['Shift + S', 'Screenshot'],
     ['H', 'Guided tutorial'], ['?', 'This sheet'],

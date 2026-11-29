@@ -17,14 +17,32 @@ import { RunLog, stateHash } from './replay.js';
 import { buildExperiment, downloadJSON, parseExperiment, parseMeta, encodeShare, decodeShare } from './experiment.js';
 import { LIBRARY_BY_ID } from '../data/library.js';
 import { STAGES, SHOWCASE_INTERVAL } from '../data/stellar.js';
+import { MolLab } from '../molecular/molLab.js';
 
-export const VERSION = '3.0';
+export const VERSION = '4.0.0';
+/** Simulation modes. Nuclear and molecular physics are separate models; Sandbox runs both side by side. */
+export const MODES = [
+  { id: 'nuclear', label: 'Nuclear', icon: '⚛', title: 'Nuclear Physics — nuclei, fusion, fission and radioactive decay' },
+  { id: 'molecular', label: 'Molecular', icon: '⌬', title: 'Molecular Physics — build molecules, launch them, states of matter and crystals' },
+  { id: 'chemistry', label: 'Chemistry', icon: '⚗', title: 'Chemistry Laboratory — predefined, balanced chemical reaction demonstrations' },
+  { id: 'sandbox', label: 'Sandbox', icon: '∞', title: 'Free Sandbox — the nuclear and molecular worlds side by side (separate physics models)' },
+];
+const MODE_IDS = MODES.map((m) => m.id);
+const DEFAULT_TABS = {
+  nuclear: { leftTab: 'spawn', rightTab: 'inspect' },
+  molecular: { leftTab: 'mbuild', rightTab: 'minspect' },
+  chemistry: { leftTab: 'chem', rightTab: 'chemlog' },
+  sandbox: { leftTab: 'mlib', rightTab: 'minspect' },
+};
+const RECOVERY_KEY = 'nucleus-engine.recovery';
+const RECOVERY_MAX = 3.5e6; // characters
+const AUTOSAVE_INTERVAL = 5000; // ms
 const SLOWMO_EVENTS = new Set(['fusion', 'fission']);
 const FRAME_HISTORY = 240;
 const TRACK_MAX = 240;
 const PREFS_KEY = 'nucleus-engine.prefs';
 const VISUAL_ONLY = new Set(['sound', 'volume', 'cloudChamber']); // not recorded in the replay log
-const DEFAULT_PREFS = { uiScale: 1, highContrast: false, reducedMotion: false, largeText: false, tutorialDone: false };
+const DEFAULT_PREFS = { uiScale: 1, highContrast: false, reducedMotion: false, largeText: false, tutorialDone: false, molTutorialDone: false };
 
 /**
  * Direction for a user / automation input. Inputs are recorded inside their action, so they use the
@@ -40,7 +58,7 @@ function loadPrefs() {
   try {
     const s = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
     if (typeof s.uiScale === 'number' && s.uiScale >= 0.75 && s.uiScale <= 1.6) p.uiScale = s.uiScale;
-    for (const k of ['highContrast', 'reducedMotion', 'largeText', 'tutorialDone']) if (typeof s[k] === 'boolean') p[k] = s[k];
+    for (const k of ['highContrast', 'reducedMotion', 'largeText', 'tutorialDone', 'molTutorialDone']) if (typeof s[k] === 'boolean') p[k] = s[k];
     if (!('reducedMotion' in s) && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) p.reducedMotion = true;
   } catch { /* storage unavailable */ }
   return p;
@@ -87,7 +105,7 @@ export class Controller {
     this.objectiveDone = new Set();
     this.viewScale = 'chamber'; // 'chamber' | 'atomic' | 'nuclear'
     this.prefs = loadPrefs();
-    this.tutorial = { open: false, step: 0 };
+    this.tutorial = { open: false, step: 0, kind: 'nuclear' };
     this.announcement = { text: '', t: 0 };
     this.seenReactions = 0;
     this.editorOpen = false;
@@ -97,7 +115,110 @@ export class Controller {
     this.track = { id: null, data: [], lastT: -1 };
     this.loop = this.loop.bind(this);
     this.recordStep = (dt) => { if (this.run) this.run.recordStep(dt); };
+    // 4.0: simulation modes and the molecular laboratory
+    this.mode = 'nuclear';
+    this.mol = new MolLab(this);
+    this.recovery = null; // { savedAt, mode, text } offered after a reload
+    this.recoveryDirty = false;
+    this.lastAutosave = 0;
+    this.challengeT = 0;
     this.applyPrefs();
+  }
+
+  // ---------------------------------------------------------------- simulation modes
+  nuclearActive() { return this.mode === 'nuclear' || this.mode === 'sandbox'; }
+  molecularActive() { return this.mode !== 'nuclear'; }
+  molOnly() { return this.mode === 'molecular' || this.mode === 'chemistry'; }
+
+  setMode(mode, { silent = false } = {}) {
+    if (!MODE_IDS.includes(mode) || mode === this.mode) return;
+    if (this.state === 'playing') this.pause();
+    if (this.timeline.reviewing && mode !== 'sandbox') this.goLive();
+    const prev = this.mode;
+    this.mode = mode;
+    const lab = this.mol;
+    if (mode !== 'nuclear') {
+      if (!lab.loaded) { lab.loaded = true; if (mode === 'chemistry') lab.loadChem('water'); else lab.loadStarter(); }
+      else if (mode === 'chemistry' && lab.scene.kind !== 'chem') lab.loadChem('water');
+    }
+    this.ui = { ...this.ui, ...DEFAULT_TABS[mode] };
+    if (this.renderer) {
+      if (mode === 'molecular') this.renderer.frameMolecular(lab.sim.box, { animate: prev !== 'nuclear' });
+      else if (mode === 'chemistry') this.renderer.frameAt([0, 0, 0], lab.scene.kind === 'chem' ? 10 : Math.max(lab.sim.box.x, lab.sim.box.y));
+      else if (prev === 'molecular' || prev === 'chemistry') this.renderer.resetCamera();
+    }
+    if (!silent) {
+      const m = MODES.find((x) => x.id === mode);
+      this.sim.log(`Mode: ${m.title}.`, 'info');
+      this.drainEvents();
+      this.showToast(`${m.icon} ${m.label} mode`);
+      if (mode !== 'nuclear' && !this.prefs.molTutorialDone && !this.noTutorial) this.tutorial = { open: true, step: 0, kind: 'mol' };
+    }
+    this.markDirty();
+    this.notify();
+  }
+
+  /** Visual effects requested by the molecular modes (reaction flashes, collision sparks). */
+  spawnMolEffect(ev) {
+    const style = {
+      bump: [[0.6, 0.9, 1], 0.5], impact: [[1, 0.82, 0.45], 1], chemExo: [[1, 0.6, 0.25], 1], chemEndo: [[0.35, 0.65, 1], 1],
+      bondBreak: [[1, 0.55, 0.35], 0.6], bondForm: [[0.45, 1, 0.9], 0.6],
+    }[ev.type];
+    if (!style || !Number.isFinite(ev.x + ev.y + ev.z)) return;
+    if (this.renderer) this.renderer.spawnEffect({ type: ev.type, x: ev.x, y: ev.y, z: ev.z, color: style[0], magnitude: style[1] });
+    if (ev.type === 'impact' || ev.type === 'bump') this.audio.play('collision', ev.type === 'impact' ? 1 : 0.4);
+  }
+
+  /** Slow-motion impact playback (launcher option). */
+  triggerSlowMo() {
+    if (this.slowMo.cooldown > 0 || this.state !== 'playing') return;
+    this.slowMo.t = 1.4;
+    this.slowMo.cooldown = 3;
+  }
+
+  // ---------------------------------------------------------------- automatic experiment recovery
+  markDirty() { this.recoveryDirty = true; }
+
+  autosave(now = performance.now(), force = false) {
+    if (this.recovery && !force) return false; // do not overwrite a session the user may still restore
+    if (!force && (!this.recoveryDirty || now - this.lastAutosave < AUTOSAVE_INTERVAL)) return false;
+    this.lastAutosave = now;
+    this.recoveryDirty = this.state === 'playing';
+    try {
+      let exp = buildExperiment(this);
+      let text = JSON.stringify(exp);
+      if (text.length > RECOVERY_MAX) { exp = { ...exp, sim: { ...exp.sim, bodies: [], history: [] } }; text = JSON.stringify(exp); }
+      if (text.length > RECOVERY_MAX) return false;
+      localStorage.setItem(RECOVERY_KEY, JSON.stringify({ savedAt: new Date().toISOString(), mode: this.mode, text }));
+      return true;
+    } catch { return false; }
+  }
+
+  checkRecovery() {
+    try {
+      const raw = localStorage.getItem(RECOVERY_KEY);
+      if (!raw) return;
+      const r = JSON.parse(raw);
+      if (!r || typeof r.text !== 'string' || typeof r.savedAt !== 'string') return;
+      const age = Date.now() - Date.parse(r.savedAt);
+      if (!(age >= 0) || age > 14 * 24 * 3600 * 1000) return;
+      this.recovery = { savedAt: r.savedAt, mode: MODE_IDS.includes(r.mode) ? r.mode : 'nuclear', text: r.text };
+    } catch { /* storage unavailable or damaged */ }
+  }
+
+  restoreRecovery() {
+    const r = this.recovery;
+    if (!r) return false;
+    this.recovery = null;
+    const ok = this.loadExperimentText(r.text, 'recovered session');
+    if (ok) this.showToast(`Recovered the session from ${r.savedAt.slice(0, 16).replace('T', ' ')}.`);
+    return ok;
+  }
+
+  dismissRecovery() {
+    this.recovery = null;
+    try { localStorage.removeItem(RECOVERY_KEY); } catch { /* ignore */ }
+    this.notify();
   }
 
   // ---------------------------------------------------------------- subscription
@@ -157,11 +278,15 @@ export class Controller {
       this.sim.log(`Software rendering detected (${this.renderer.gpu.renderer}) — switched to the Low graphics preset. Enable hardware acceleration in your browser for full quality.`, 'warn');
       this.drainEvents();
     }
-    if (params.get('play') === '1') this.play();
     const hash = window.location.hash;
-    if (hash.startsWith('#exp=')) this.loadShareToken(hash.slice(5));
     const noTutorial = params.get('tutorial') === '0' || params.has('play') || hash.startsWith('#exp=');
-    if (params.get('tutorial') === '1' || (!this.prefs.tutorialDone && !noTutorial)) this.tutorial = { open: true, step: 0 };
+    this.noTutorial = noTutorial;
+    const mode = params.get('mode');
+    if (mode && MODE_IDS.includes(mode) && mode !== 'nuclear') this.setMode(mode, { silent: true });
+    if (params.get('play') === '1') this.play();
+    if (hash.startsWith('#exp=')) this.loadShareToken(hash.slice(5));
+    else if (params.get('recover') !== '0') this.checkRecovery();
+    if (params.get('tutorial') === '1' || (!this.prefs.tutorialDone && !noTutorial)) this.tutorial = { open: true, step: 0, kind: this.mode === 'nuclear' ? 'nuclear' : 'mol' };
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -190,17 +315,27 @@ export class Controller {
     if (this.directorT > 0) this.directorT -= realDt;
 
     const t0 = performance.now();
-    if (this.replay) {
-      this.advanceReplay(realDt);
-    } else if (this.state === 'playing') {
-      this.sim.advance(realDt, this.timeScale, this.recordStep);
-      p.subSteps = this.sim.lastSubSteps;
-      this.timeline.record(this.sim);
-      this.runAutomation();
-    } else {
-      p.subSteps = 0;
-      if (this.playback !== 0) this.advancePlayback(realDt);
+    const nuc = this.nuclearActive();
+    if (nuc) {
+      if (this.replay) {
+        this.advanceReplay(realDt);
+      } else if (this.state === 'playing') {
+        this.sim.advance(realDt, this.timeScale, this.recordStep);
+        p.subSteps = this.sim.lastSubSteps;
+        this.timeline.record(this.sim);
+        this.runAutomation();
+      } else {
+        p.subSteps = 0;
+        if (this.playback !== 0) this.advancePlayback(realDt);
+      }
     }
+    // the molecular world only runs in the molecular modes (no cost in Nuclear mode)
+    if (this.molecularActive() && this.state === 'playing') {
+      this.mol.step(realDt * this.sim.settings.speed * this.timeScale);
+      if (!nuc) p.subSteps = this.mol.sim.lastSubSteps;
+      this.recoveryDirty = true;
+    }
+    if (this.molecularActive()) this.drainMolLogs();
     const t1 = performance.now();
     this.drainEvents();
     this.sampleTrack();
@@ -220,7 +355,21 @@ export class Controller {
     if (this.fpsT >= 0.5) { this.fps = Math.round(this.frames / this.fpsT); this.frames = 0; this.fpsT = 0; }
     this.uiT += Math.min(0.25, Math.max(0, rawMs) / 1000); // UI refresh follows wall-clock time even at low FPS
     if (this.toast && now > this.toast.until) this.toast = null;
-    if (this.uiT >= 0.2) { this.uiT = 0; this.evaluateObjectives(); this.notify(); }
+    if (this.uiT >= 0.2) {
+      this.uiT = 0;
+      this.evaluateObjectives();
+      if (this.molecularActive() && (this.challengeT += 0.2) >= 1) { this.challengeT = 0; this.mol.evaluateChallenges(); }
+      this.autosave(now);
+      this.notify();
+    }
+  }
+
+  drainMolLogs() {
+    const logs = this.mol.sim.logs;
+    if (!logs.length) return;
+    for (const l of logs) this.log.unshift({ ...l, id: Math.random(), mol: true });
+    if (this.log.length > 80) this.log.length = 80;
+    logs.length = 0;
   }
 
   drainEvents() {
@@ -276,6 +425,7 @@ export class Controller {
     const step = this.sim.stepCount;
     const res = this.applyAction(action);
     if (this.run) this.run.recordAction(step, action);
+    this.markDirty();
     return res;
   }
 
@@ -445,6 +595,13 @@ export class Controller {
   // ---------------------------------------------------------------- transport controls
   play() {
     this.playback = 0;
+    if (this.molecularActive()) this.mol.onPlay();
+    if (this.molOnly()) {
+      this.state = 'playing';
+      this.audio.play('ui');
+      this.notify();
+      return;
+    }
     if (this.replay) return;
     if (this.timeline.reviewing) {
       const t = this.sim.time;
@@ -474,6 +631,17 @@ export class Controller {
 
   /** Stop: halt and return to the state the scene had when Play was pressed. */
   stop() {
+    if (this.molecularActive()) {
+      this.mol.onStop();
+      this.drainMolLogs();
+      if (this.molOnly()) {
+        this.state = 'stopped';
+        this.slowMo.t = 0;
+        if (this.renderer) this.renderer.clearEffects();
+        this.notify();
+        return;
+      }
+    }
     this.playback = 0;
     this.replay = null;
     if (this.timeline.reviewing) this.timeline.branch(this.sim);
@@ -497,12 +665,23 @@ export class Controller {
 
   /** Reset: reload the current preset (or stellar stage) from scratch and clear all statistics. */
   reset() {
+    if (this.molecularActive()) {
+      this.mol.reloadScene();
+      this.drainMolLogs();
+      if (this.molOnly()) { this.state = 'stopped'; this.slowMo.t = 0; if (this.renderer) this.renderer.clearEffects(); this.notify(); return; }
+    }
     if (this.stellar) this.runStellar(this.stellar.index, false);
     else this.loadPreset(this.presetId);
   }
 
   /** Advance exactly one rendered frame (1/60 s of simulated time at 1×). In review mode: next keyframe. */
   stepFrame() {
+    if (this.molecularActive()) {
+      if (this.state === 'stopped') this.mol.onPlay();
+      this.mol.step(1 / 60);
+      this.drainMolLogs();
+      if (this.molOnly()) { this.state = 'paused'; this.notify(); return; }
+    }
     this.playback = 0;
     if (this.replay) this.stopReplay('Replay paused — the run continues from here.');
     const tl = this.timeline;
@@ -523,6 +702,7 @@ export class Controller {
 
   /** Step one keyframe back in the timeline (enters review mode). */
   stepBack() {
+    if (this.molOnly()) { this.showToast('Rewind records the nuclear simulation — use Nuclear or Sandbox mode. In molecular modes use Undo (Ctrl+Z) for edits.'); return; }
     this.playback = 0;
     if (this.replay) this.stopReplay();
     const tl = this.timeline;
@@ -538,7 +718,7 @@ export class Controller {
   /** Jump `seconds` of simulated time back (negative = forward) along the timeline. */
   jump(seconds) {
     const tl = this.timeline;
-    if (!tl.length) return;
+    if (!tl.length || this.molOnly()) return;
     if (this.replay) this.stopReplay();
     this.playback = 0;
     if (this.state === 'playing' || this.state === 'stopped') this.state = 'paused';
@@ -548,6 +728,7 @@ export class Controller {
 
   /** Start rewinding (-1) or replaying (+1) through the recorded timeline. */
   startPlayback(dir) {
+    if (this.molOnly()) { this.showToast('Rewind is available in Nuclear and Sandbox modes.'); return; }
     const tl = this.timeline;
     if (this.replay) this.stopReplay();
     if (!tl.reviewing) tl.record(this.sim, true);
@@ -639,6 +820,14 @@ export class Controller {
   setGraphics(name) {
     this.graphics = name;
     if (this.renderer) this.renderer.setGraphics(name);
+    // a lower preset has lower molecular limits: drop the newest molecules that no longer fit
+    const ms = this.mol.sim;
+    let removed = 0;
+    while (ms.molecules.length && (ms.atomCount() > ms.limits.maxAtoms || ms.molecules.length > ms.limits.maxMolecules)) {
+      ms.removeMolecule(ms.molecules[ms.molecules.length - 1]);
+      removed++;
+    }
+    if (removed) { this.mol.pruneSelection(); this.showToast(`${removed} molecules removed to fit the ${name} preset's limit.`, 'warn'); }
     this.notify();
   }
 
@@ -1137,6 +1326,19 @@ export class Controller {
     this.meta = exp.meta;
     this.presetId = PRESET_BY_ID[exp.presetId] ? exp.presetId : 'empty';
     if (exp.selectedIndex >= 0) this.selectedId = exp.bodies[exp.selectedIndex].id;
+    // 4.0: molecular scene and simulation mode (v2 / v3 files have neither and open in Nuclear mode)
+    if (exp.molecular) {
+      try {
+        const r = this.mol.restoreScene(exp.molecular);
+        this.mol.loaded = true;
+        if (r.skipped) this.sim.log(`${r.skipped} invalid or excess molecules in the file were skipped.`, 'warn');
+      } catch (err) { this.sim.log(`The molecular part of the file could not be loaded: ${err.message}`, 'warn'); }
+    }
+    const fileMode = MODE_IDS.includes(exp.mode) ? exp.mode : 'nuclear';
+    if (fileMode !== this.mode) {
+      if (fileMode !== 'nuclear' && !exp.molecular && !this.mol.loaded) { this.mol.loaded = true; this.mol.loadStarter(); }
+      this.setMode(fileMode, { silent: true });
+    }
     const title = exp.meta && exp.meta.title ? `"${exp.meta.title}"` : `"${name}"`;
     this.sim.log(`Loaded experiment ${title} (${exp.bodies.length} particles, t = ${exp.time.toFixed(2)} s${exp.savedAt ? `, saved ${exp.savedAt.slice(0, 16).replace('T', ' ')}` : ''}${exp.version < 3 ? ', v2 file' : ''}). Press Play to continue.`, 'info');
     if (exp.dropped) this.sim.log(`${exp.dropped} invalid or excess particles in the file were skipped.`, 'warn');
@@ -1155,7 +1357,16 @@ export class Controller {
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) { this.showToast('File too large (max 20 MB).', 'warn'); return; }
     const reader = new FileReader();
-    reader.onload = () => this.loadExperimentText(String(reader.result), file.name);
+    reader.onload = () => {
+      const text = String(reader.result);
+      // a molecule file (from the molecular builder) is imported into the molecular chamber
+      if (/"format"\s*:\s*"nucleus-engine-molecules"/.test(text.slice(0, 400))) {
+        if (!this.molecularActive()) this.setMode('molecular');
+        this.mol.importText(text);
+        return;
+      }
+      this.loadExperimentText(text, file.name);
+    };
     reader.onerror = () => this.showToast('Could not read the file.', 'warn');
     reader.readAsText(file);
   }
@@ -1196,11 +1407,13 @@ export class Controller {
 
   setEditorOpen(open) { this.editorOpen = open; this.notify(); }
 
-  openTutorial(step = 0) { this.tutorial = { open: true, step }; this.notify(); }
-  tutorialGo(step) { this.tutorial = { open: true, step }; this.notify(); }
+  openTutorial(step = 0, kind = null) { this.tutorial = { open: true, step, kind: kind || (this.mode === 'nuclear' ? 'nuclear' : 'mol') }; this.notify(); }
+  tutorialGo(step) { this.tutorial = { ...this.tutorial, open: true, step }; this.notify(); }
   closeTutorial(done = true) {
-    this.tutorial = { open: false, step: 0 };
-    if (done && !this.prefs.tutorialDone) this.setPref('tutorialDone', true);
+    const kind = this.tutorial.kind;
+    this.tutorial = { open: false, step: 0, kind };
+    const key = kind === 'mol' ? 'molTutorialDone' : 'tutorialDone';
+    if (done && !this.prefs[key]) this.setPref(key, true);
     this.notify();
   }
 

@@ -1,11 +1,40 @@
-# Nucleus Engine 3.0 — Interactive Atomic Sandbox
+# Nucleus Engine 4.0 — Interactive Atomic & Molecular Sandbox
 
-A browser-based 3D nuclear physics sandbox built with **React**, **Three.js** (WebGL) and the
-Web Audio API. You can spawn any of the 118 elements, choose an isotope and watch fusion,
-fission, radioactive decay, neutron moderation and Coulomb repulsion happen in real time.
+A browser-based 3D physics sandbox built with **React**, **Three.js** (WebGL) and the Web Audio
+API, part of the Fhysics Atomic Engine project. In **Nuclear** mode you can spawn any of the 118
+elements, choose an isotope and watch fusion, fission, radioactive decay, neutron moderation and
+Coulomb repulsion happen in real time. Since 4.0 you can also build and launch **molecules**,
+watch **chemical reactions** rearrange bonds, explore **states of matter** and generate
+**crystal structures**.
 
 There is no build step: the app is plain ES modules. React, htm and Three.js load from a CDN
-through an import map.
+through an import map, so it runs as is on GitHub Pages or any static server.
+
+## What's new in 4.0 — the Molecular Update
+
+**Simulation modes** (top bar): **Nuclear Physics** (everything from 3.x), **Molecular Physics**,
+**Chemistry Laboratory**, and a **Free Sandbox** that shows the nuclear and molecular worlds side
+by side. The nuclear and molecular physics are separate models. In the Sandbox they share the
+view but do not interact, and in the two molecular modes the nuclear simulation is not stepped at
+all, so it costs nothing.
+
+| Feature | Where |
+|---|---|
+| **Molecule builder**: place atoms of any element in 3D, bond them with single, double, triple or ionic bonds, move atoms and molecules, rotate them, Auto-arrange into realistic shapes (VSEPR bond angles, covalent bond lengths), delete atoms or bonds, duplicate, copy / paste, multi-select, undo / redo. Formula and molecular mass update live | Molecular mode → Build tab; tool bar <kbd>1</kbd>–<kbd>6</kbd> |
+| **Valence checks**: warnings for over-bonded atoms, unfilled valences (radicals), H with double bonds, noble-gas bonds, implausible ionic / covalent choices, overlapping atoms. They teach the usual rules and never claim a structure is stable | Build tab; Inspect tab |
+| **Molecular library** (searchable, 20 structures): water, O₂, H₂, N₂, CO₂, CH₄, NH₃, O₃, ethanol, glucose, caffeine, NaCl as a formula unit and as an ionic lattice, and more. It is a data file, [src/data/molecules.js](src/data/molecules.js) | Library tab |
+| **My molecules**: name and save custom molecules in the browser; export / import them as JSON | Build and Library tabs |
+| **Molecular launcher**: pick a projectile (library, your collection or a copy of the selection), aim with the mouse, see the trajectory preview with wall bounces, set speed / count / spread, aim at a target molecule, slow-motion impacts, elasticity control, collision log with energy transfer | Launch tab; Aim tool <kbd>6</kbd> |
+| **Chemistry Laboratory**: ten predefined, balanced reactions (hydrogen and methane combustion, ammonia synthesis, Na + Cl₂, ozone decomposition, splitting water, photosynthesis, …). Bonds break and form while every atom is kept; energy profile with literature ΔH; conservation table; chemical reaction history kept separate from nuclear reactions | Chemistry mode |
+| **States of matter**: solid, liquid, gas, melting, freezing, evaporation, condensation, diffusion and Brownian motion, with temperature, chamber-volume and density controls and a live phase readout | Matter tab |
+| **Crystal structures**: simple cubic, body-centred cubic, face-centred cubic, sodium chloride, diamond and graphite, with real lattice constants, adjustable size, coordination numbers | Crystals tab |
+| **Molecular rendering**: ball-and-stick, space-filling, wireframe, electron-cloud illustration, element / bond-length / bond-angle labels, temperature colouring, velocity vectors, trails, CPK colours | View tab |
+| **Instruments**: distance and bond-angle tool, molecular mass, particle velocity, illustrative temperature and pressure (with the ideal-gas comparison), collision counter and rate, energy and temperature graphs, recorded measurements, **CSV export** | Measure tab; Measure tool <kbd>5</kbd> |
+| **Also**: adjustable chamber dimensions, experiment challenges, molecular tutorial, automatic session recovery, camera controls (zoom to molecule, front / top / side views, auto-rotate) | Goals tab, View tab |
+| **Rendering reliability**: a sanitize pass removes NaN / Infinity before the bloom chain, every value uploaded by the molecular renderer is checked, and the 3.0.1 shader clamp stays. Tested on all four graphics presets | — |
+| **Save format v4** stores the mode and the molecular scene; version 2 and 3 files still load (in Nuclear mode) | 💾 button |
+| **Version Status page** ([versions.html](versions.html)) with a button in the top bar | tag icon |
+| **Automated tests**: 9 suites, 287 checks | `python tests/run_tests.py` |
 
 ## What's new in 3.0
 
@@ -67,7 +96,9 @@ npx serve .
 
 | Parameter | Values | Effect |
 |---|---|---|
-| `preset` | `fusion`, `fission`, `decay`, `stellar`, `collisions`, `chamber`, `empty` | Scene to load at startup |
+| `mode` | `nuclear`, `molecular`, `chemistry`, `sandbox` | Simulation mode at startup |
+| `preset` | `fusion`, `fission`, `decay`, `stellar`, `collisions`, `chamber`, `empty` | Nuclear scene to load at startup |
+| `recover` | `0` | Do not offer to restore the automatically saved session |
 | `play` | `1` | Start running immediately (by default it waits for Play) |
 | `gfx` | `low`, `medium`, `high`, `ultra` | Graphics preset |
 | `seed` | integer | Random seed (the same seed builds the same scene) |
@@ -79,7 +110,7 @@ npx serve .
 
 ```bash
 pip install websockets
-python tests/run_tests.py            # all suites (~2 minutes)
+python tests/run_tests.py            # all suites (~4 minutes)
 python tests/run_tests.py quantum    # only suites whose file name contains "quantum"
 ```
 
@@ -100,7 +131,9 @@ The runner works like this:
 | `04_determinism` | Same seed gives the same scene; a recorded run with spawning, firing, dragging and setting changes replays bit-identically; fixed-step mode is frame-rate independent; resuming from a rewound frame repeats the original future; the random state survives save/load |
 | `05_quantum` | Electron configurations (Fe, Cr, Cu, Pd, Au, U, Og); Pauli and Hund; orbital shapes checked statistically (1s, 2p_z, 3d_xy nodal planes, 2s radial node, f_z³, rendered 3d_z²); filters |
 | `06_v3_features` | Microscope; auto-framing; visual size leaves physics unchanged; labels; cloud-chamber tracks (α yes, γ no); screenshots (alpha, 2×); all six stellar stages; objectives; share links; v2 file compatibility; tutorial; accessibility; MSAA and shadows |
-| `07_smoke` | 7 presets × 4 graphics levels with all overlays; every tab renders; version number |
+| `07_smoke` | 7 presets × 4 graphics levels with all overlays; every tab renders; version number; version status page |
+| `08_molecular` | Molecular construction (place, grow, bond, cycle bond order, ionic transfer, erase, split, duplicate, copy / paste, rotate, undo / redo); library formulas, bond lengths and VSEPR angles (H₂O, CH₄, NH₃, CO₂, O₃), flat benzene and caffeine; JSON round-trip and hostile files; collection storage; bond and angle constraints under thermal motion; NaN repair, speed caps and atom limits; elastic and inelastic collisions with momentum conservation; launcher; save / load v4, v3 compatibility, hostile molecular sections, recovery; every chemistry demo balanced and conserving atoms; crystal coordination numbers; states of matter (solid, gas, thermostat, diffusion, density, volume); distance / angle tools and CSV |
+| `09_molecular_ui_render` | 4 graphics presets × 4 scenes × 3 view styles render finite HDR values and a visible image; an injected NaN shader cannot black out the frame (sanitize pass); the 3.0.1 shader clamp is present; every molecular / chemistry tab and button; Sandbox layout; keyboard shortcuts; pointer tools (place, grow, select, aim, launch) |
 
 ## Version status page
 
@@ -158,6 +191,28 @@ recommended version to `outdated`. The smoke test checks that the file stays val
 | Deselect / close / leave cinematic | Esc |
 | All shortcuts | `?` |
 
+**Molecular and Chemistry modes**
+
+| Action | Input |
+|---|---|
+| Tools: select · atom · bond · erase · measure · aim | `1` – `6` (or the tool bar at the bottom of the view) |
+| Select a molecule / add to the selection | Click / Shift + click (Select tool) |
+| Move / rotate the selection | Drag / Alt + drag (Select tool) |
+| Place an atom / grow a bonded atom / move an atom | Click empty space / click an atom / drag an atom (Atom tool) |
+| Bond two atoms (again: cycle 1 → 2 → 3) | Click both atoms (Bond tool) |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) |
+| Copy / paste / duplicate / select all | `Ctrl+C` / `Ctrl+V` / `Ctrl+D` / `Ctrl+A` |
+| Delete the selected molecules | Del |
+| Measure tool · element labels · gravity | `M` · `T` · `G` |
+| Launch (Aim tool) | Click in the view, or Enter |
+| Periodic table → element for the Atom tool | `P` |
+| Zoom to a molecule | Double-click it |
+
+In the molecular modes, **Play / Pause / Step / Stop / Reset** act on the molecular simulation:
+Stop returns the chamber to how it was before Play, and Reset reloads the current scene or
+demonstration. Rewind and deterministic replay record the nuclear simulation (Nuclear and Sandbox
+modes); molecular edits have undo / redo instead.
+
 What the transport buttons do:
 
 - **Stop** halts the simulation and returns the scene to how it was when you pressed Play.
@@ -194,7 +249,7 @@ unchanged continuation repeats the original exactly.
 
 ### Experiment files and sharing
 
-**Save** writes a `.json` file (format `nucleus-engine-experiment`, version 3). It contains:
+**Save** writes a `.json` file (format `nucleus-engine-experiment`, version 4). It contains:
 
 - every particle's state, with exact values
 - all settings
@@ -203,8 +258,19 @@ unchanged continuation repeats the original exactly.
 - the graph and reaction history
 - the camera position and the selected particle
 - the experiment's title, author, description and objectives
+- (version 4) the simulation mode and the molecular scene: molecules with positions and
+  velocities, chamber size, molecular settings, view options and the chemical reaction history
 
-**Version 2 files still load.**
+**Version 2 and 3 files still load**, in Nuclear mode.
+
+**Molecule files** (format `nucleus-engine-molecules`, version 1) hold one or more molecules:
+name, atoms (element symbol, position in Å, optional charge) and bonds (`[i, j, 1|2|3|"ionic"]`).
+They come from Export in the Build or Library tab; dropping one on the view imports it. Imports are
+validated atom by atom: unknown elements, oversized molecules and bad bonds are rejected or
+skipped, and numbers are clamped.
+
+**Automatic recovery**: every few seconds after a change, the whole session (both worlds) is
+saved in this browser. After a reload or crash, a banner offers to restore it.
 
 **Load** validates the file field by field before using it:
 
@@ -234,6 +300,19 @@ Progress is shown live in the viewport.
 index.html            import map + root element
 versions.html         Version Status page (releases, changelogs, known issues)
 versions.json         version data shown on versions.html — edit this to update the page
+src/molecular/        4.0 molecular modes (independent of the nuclear physics)
+  chem.js             CPK colours, covalent / van der Waals radii, electronegativity, valences, formulas
+  molecule.js         molecule model, geometry arranger, valence checks, JSON import / export
+  molSim.js           molecular physics engine (integrator, bonds, contacts, collisions, heat bath)
+  molLab.js           molecular laboratory: editor, undo, clipboard, scenes, launcher, instruments
+  chemDemo.js         plays one predefined chemical reaction
+  crystals.js         crystal structure generator
+  matter.js           states-of-matter scenes and phase readout
+src/data/molecules.js       molecular library (data file)
+src/data/chemReactions.js   chemical reaction demonstrations (data file)
+src/data/molChallenges.js   experiment challenges
+src/render/molRenderer.js   molecular rendering and pointer tools
+src/ui/MolPanels.js, MolInspector.js, MolOverlays.js   molecular UI
 styles.css            UI styling (dark cyan lab theme, UI scaling, high contrast, reduced motion)
 serve.py              tiny static server
 tests/
@@ -296,6 +375,12 @@ src/
 - **New stellar stage:** add an entry to `STAGES` in [src/data/stellar.js](src/data/stellar.js).
 - **New user action:** add a case to `Controller.applyAction` and call it through `perform()`, so
   it is recorded for replay.
+- **New library molecule:** add an entry to [src/data/molecules.js](src/data/molecules.js) with
+  element symbols and bonds; coordinates are generated by the arranger.
+- **New chemical reaction:** add an entry to [src/data/chemReactions.js](src/data/chemReactions.js)
+  using library molecule ids. The test suite checks that it balances and runs.
+- **New challenge:** add an entry with a `check(lab)` function to
+  [src/data/molChallenges.js](src/data/molChallenges.js).
 
 ## Scientific model: what is real and what is illustrative
 
@@ -359,6 +444,41 @@ kept separate from the illustrative demonstrations.
 - **Visual particle size:** it changes only the drawing. A test verifies that the physics is
   bit-identical at 1× and 3×.
 
+### Molecular model (4.0)
+
+**Real data:**
+
+- Element masses (standard atomic weights), CPK colours, covalent radii (Cordero 2008), van der
+  Waals radii (Bondi / Alvarez) and Pauling electronegativities, rounded.
+- Bond lengths come from covalent radii, shortened for double (×0.87) and triple (×0.78) bonds:
+  O–H 0.97 Å, C–H 1.07 Å, C=O 1.23 Å, N≡N 1.11 Å.
+- Bond angles come from VSEPR, with lone pairs compressing them: H₂O 104.5°, NH₃ 107°, CH₄ 109.5°,
+  CO₂ 180°, O₃ 117°. Conjugated systems (benzene, caffeine) are kept planar.
+- Crystal lattice constants and coordination numbers; reaction ΔH values (rounded standard
+  enthalpies, kJ per equation as written).
+
+**Simplified / illustrative:**
+
+- **Time scale:** time is slowed by roughly 10¹² (a real bond vibrates in ~10 fs). Speeds (Å per
+  sim second), energies, pressures and forces are simulation units.
+- **Temperature** is in illustrative kelvin (K*, with k<sub>B</sub> = 1 sim energy unit). The
+  argon-like particles of the states-of-matter demos melt near 200 K*; real argon melts at 84 K.
+- **Bonds and angles** are harmonic springs. Bonds vibrate but cannot break outside the reaction
+  demonstrations, and stretching is capped at 1.8× the rest length.
+- **Atoms of different molecules** interact through a softened Lennard-Jones potential (adjustable
+  attraction) and momentum-conserving contact impulses whose elasticity you choose. Ions also feel
+  a softened Coulomb force. There are no hydrogen bonds, polarisation or quantum effects.
+- **The heat bath** (Langevin thermostat) gives the Brownian jiggling.
+- **Phase labels** in the states-of-matter demos are estimated from structure (neighbour counts)
+  and mobility (a measured diffusion coefficient).
+- **Geometry arranger:** it models bond lengths, angles and planarity, but not general torsion
+  angles. Puckered rings such as glucose are only approximate.
+- **Valence checks** apply the usual main-group bonding rules. They do not predict stability:
+  passing them does not mean a molecule exists, and d-block elements are not checked.
+- **Chemical reactions** are predefined, balanced textbook equations played as a choreographed
+  animation in which all bonds rearrange at once. Real reactions go through intermediate steps
+  and need suitable conditions. The engine does not predict reactions and gives no procedures.
+
 ## Accessibility
 
 - **Interface scale (75–160%) and larger text.** These scale panels, overlays and text; the 3D
@@ -410,3 +530,20 @@ The **performance monitor** (`F2`) shows:
 
 At 400 atoms, one physics frame takes about 0.5 ms. Recording a timeline keyframe costs about
 0.01 ms.
+
+**Molecular modes:**
+
+- **Instanced meshes:** atoms, half-bonds, ionic / lattice links and selection halos are each a
+  single instanced mesh. Electron clouds, vectors and trails are single buffers. Labels are pooled
+  DOM elements, limited to the nearest ones.
+- **Pair search:** non-bonded pairs are found with a counting-sort spatial grid and a half-shell
+  neighbour search, so each pair is visited once.
+- **Work budget:** each frame runs at most ~70,000 atom-sub-steps. A very large scene runs slower
+  than real time (the status badge says so) instead of becoming unstable.
+- **Limits per graphics preset:** Low 700 atoms / 300 molecules, Medium 1,200 / 450, High 2,000 /
+  600, Ultra 3,000 / 800. One launch is capped at 12 molecules. Undo keeps 60 steps, and My
+  molecules holds up to 100.
+- **Safeguards:** forces and speeds are capped and interactions are softened at short range.
+  Invalid coordinates are repaired before they reach the renderer.
+- **Inactive modes cost nothing:** the nuclear simulation is not stepped in the Molecular and
+  Chemistry modes, and the molecular one is not stepped in Nuclear mode.

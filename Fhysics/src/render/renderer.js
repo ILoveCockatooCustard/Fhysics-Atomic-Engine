@@ -8,18 +8,56 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Effects } from './effects.js';
+import { MolRenderer } from './molRenderer.js';
 import { BOX } from '../physics/simulation.js';
 import { NUCLEON_R, shellOccupancy, shellRadius, RADIATION_STYLE, isRadiation } from '../physics/bodies.js';
 import { orbitalsOf, sampleOrbital, ORBITAL_COLORS, L_LETTERS, filterMatches } from './orbitals.js';
 import { nuclideLabel, ELEMENT_BY_Z, superscript } from '../data/elements.js';
 
 export const GRAPHICS_PRESETS = {
-  low: { label: 'Low', pixelRatio: 1, bloom: 0, sphereSeg: 8, maxNucleons: 6000, maxElectrons: 1500, electronsPerAtom: 8, cloudPoints: 36, maxCloud: 6000, maxTrailSeg: 3000, maxAtoms: 150, maxFree: 250, ribbons: false, env: false, msaa: 0, shadowMap: 0, qPoints: 90, qSelected: 700, maxTracks: 12000 },
-  medium: { label: 'Medium', pixelRatio: 1.25, bloom: 0.7, sphereSeg: 12, maxNucleons: 12000, maxElectrons: 3000, electronsPerAtom: 18, cloudPoints: 90, maxCloud: 14000, maxTrailSeg: 8000, maxAtoms: 220, maxFree: 400, ribbons: true, env: true, msaa: 2, shadowMap: 1024, qPoints: 260, qSelected: 1800, maxTracks: 30000 },
-  high: { label: 'High', pixelRatio: 1.5, bloom: 0.9, sphereSeg: 16, maxNucleons: 22000, maxElectrons: 6000, electronsPerAtom: 36, cloudPoints: 160, maxCloud: 28000, maxTrailSeg: 16000, maxAtoms: 300, maxFree: 600, ribbons: true, env: true, msaa: 4, shadowMap: 2048, qPoints: 500, qSelected: 3500, maxTracks: 60000 },
-  ultra: { label: 'Ultra', pixelRatio: 2, bloom: 1.1, sphereSeg: 24, maxNucleons: 36000, maxElectrons: 12000, electronsPerAtom: 118, cloudPoints: 280, maxCloud: 50000, maxTrailSeg: 30000, maxAtoms: 400, maxFree: 900, ribbons: true, env: true, msaa: 8, shadowMap: 4096, qPoints: 800, qSelected: 6000, maxTracks: 100000 },
+  low: { label: 'Low', pixelRatio: 1, bloom: 0, sphereSeg: 8, maxNucleons: 6000, maxElectrons: 1500, electronsPerAtom: 8, cloudPoints: 36, maxCloud: 6000, maxTrailSeg: 3000, maxAtoms: 150, maxFree: 250, ribbons: false, env: false, msaa: 0, shadowMap: 0, qPoints: 90, qSelected: 700, maxTracks: 12000,
+    molAtoms: 700, molMolecules: 300, molSeg: 10, molTrailSeg: 4000 },
+  medium: { label: 'Medium', pixelRatio: 1.25, bloom: 0.7, sphereSeg: 12, maxNucleons: 12000, maxElectrons: 3000, electronsPerAtom: 18, cloudPoints: 90, maxCloud: 14000, maxTrailSeg: 8000, maxAtoms: 220, maxFree: 400, ribbons: true, env: true, msaa: 2, shadowMap: 1024, qPoints: 260, qSelected: 1800, maxTracks: 30000,
+    molAtoms: 1200, molMolecules: 450, molSeg: 14, molTrailSeg: 8000 },
+  high: { label: 'High', pixelRatio: 1.5, bloom: 0.9, sphereSeg: 16, maxNucleons: 22000, maxElectrons: 6000, electronsPerAtom: 36, cloudPoints: 160, maxCloud: 28000, maxTrailSeg: 16000, maxAtoms: 300, maxFree: 600, ribbons: true, env: true, msaa: 4, shadowMap: 2048, qPoints: 500, qSelected: 3500, maxTracks: 60000,
+    molAtoms: 2000, molMolecules: 600, molSeg: 18, molTrailSeg: 14000 },
+  ultra: { label: 'Ultra', pixelRatio: 2, bloom: 1.1, sphereSeg: 24, maxNucleons: 36000, maxElectrons: 12000, electronsPerAtom: 118, cloudPoints: 280, maxCloud: 50000, maxTrailSeg: 30000, maxAtoms: 400, maxFree: 900, ribbons: true, env: true, msaa: 8, shadowMap: 4096, qPoints: 800, qSelected: 6000, maxTracks: 100000,
+    molAtoms: 3000, molMolecules: 800, molSeg: 24, molTrailSeg: 20000 },
+};
+
+/**
+ * Sanitize pass (runs before bloom): replaces NaN / ±Infinity with 0 and clamps HDR values, so a
+ * single invalid pixel can never be smeared over the screen by the bloom blur chain (the cause of the
+ * 3.0.0 "black rectangle" bug). Comparisons are false for NaN, so `!(x < M && x > -M)` catches both
+ * NaN and ±Inf on WebGL 1 and 2; isnan / isinf are used too where GLSL ES 3 provides them.
+ */
+export const SanitizeShader = {
+  name: 'SanitizeShader',
+  uniforms: { tDiffuse: { value: null }, uMax: { value: 512 } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uMax;
+    varying vec2 vUv;
+    float fix1(float x) {
+      #if __VERSION__ >= 300
+      if (isnan(x)) return 0.0;
+      #endif
+      if (x > uMax) return uMax;      // +Inf and huge values: clamp
+      if (x < -uMax) return 0.0;      // -Inf
+      if (!(x <= uMax)) return 0.0;   // NaN (every comparison with NaN is false)
+      return x;
+    }
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      c = vec4(fix1(c.r), fix1(c.g), fix1(c.b), fix1(c.a));
+      gl_FragColor = vec4(clamp(c.rgb, 0.0, uMax), clamp(c.a, 0.0, 1.0));
+    }`,
 };
 
 // Sequential colour ramp for speed / kinetic-energy colouring (dark indigo → violet → orange → pale yellow).
@@ -229,6 +267,7 @@ export class SceneRenderer {
 
     this.buildEnvironment();
     this.effects = new Effects(scene);
+    this.mol = new MolRenderer(this); // molecular modes (shares scene, camera and post-processing)
 
     // Selection marker
     const selGeo = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1, 2));
@@ -445,6 +484,8 @@ export class SceneRenderer {
       d.msaa = samples;
       d.composer = new EffectComposer(this.renderer, rt);
       d.composer.addPass(new RenderPass(scene, this.camera));
+      d.sanitize = new ShaderPass(SanitizeShader);
+      d.composer.addPass(d.sanitize); // no NaN / Inf may reach the bloom buffers
       d.bloom = new UnrealBloomPass(new THREE.Vector2(size.x || 1, size.y || 1), p.bloom, 0.55, 0.6);
       d.composer.addPass(d.bloom);
       d.composer.addPass(new OutputPass());
@@ -452,6 +493,11 @@ export class SceneRenderer {
     this.dynamic = d;
     this.sim.limits.maxAtoms = p.maxAtoms;
     this.sim.limits.maxFree = p.maxFree;
+    this.mol.setGraphics(p);
+    if (this.ctrl.mol) {
+      this.ctrl.mol.sim.limits.maxAtoms = p.molAtoms;
+      this.ctrl.mol.sim.limits.maxMolecules = p.molMolecules;
+    }
     // drop per-atom visual caches (cloud sizes depend on the preset)
     for (const b of this.sim.bodies) b.visual = undefined;
     this.applyShadows();
@@ -667,19 +713,36 @@ export class SceneRenderer {
     this.controls.update();
 
     this.glowUniform.value = 0.06 + 0.1 * s.fxIntensity;
-    if (d.bloom) d.bloom.strength = this.preset.bloom * Math.min(1.6, 0.4 + 0.6 * s.fxIntensity) * s.bloom * (this.cinematic ? 1.25 : 1);
+    // molecules are lit solids, not glowing plasma: much less bloom keeps close-ups crisp
+    const molView = this.ctrl.mode === 'molecular' || this.ctrl.mode === 'chemistry';
+    if (d.bloom) d.bloom.strength = this.preset.bloom * Math.min(1.6, 0.4 + 0.6 * s.fxIntensity) * s.bloom * (this.cinematic ? 1.25 : 1) * (molView ? 0.35 : 1);
     this.effects.intensity = s.fxIntensity;
     this.effects.update(effectsDt, this.camera);
 
-    this.updateBodies(t);
-    this.updateTrails();
-    this.updateField();
-    this.updateVectors(sel);
-    this.updateTracks();
-    this.updateLabels(sel);
+    // simulation modes: the nuclear world is drawn in Nuclear and Sandbox, the molecular one elsewhere
+    const mode = this.ctrl.mode || 'nuclear';
+    const showNuc = mode === 'nuclear' || mode === 'sandbox';
+    const showMol = mode !== 'nuclear';
+    if (!this.capturing) this.chamber.visible = showNuc;
+    this.updateBodies(t, showNuc);
+    if (showNuc) {
+      this.updateTrails();
+      this.updateField();
+      this.updateVectors(sel);
+      this.updateTracks();
+      this.updateLabels(sel);
+    } else {
+      for (const k of ['trails', 'field', 'vectors']) d[k].geometry.setDrawRange(0, 0);
+      if (d.ribbons) d.ribbons.geometry.setDrawRange(0, 0);
+      d.tracks.visible = false;
+      for (const el of this.labelPool) if (el.style.display !== 'none') el.style.display = 'none';
+    }
+    if (this.ctrl.mol) this.mol.update(this.ctrl.mol, showMol);
+    this.controls.autoRotate = (this.cinematic || (showMol && this.ctrl.mol && this.ctrl.mol.view.autoRotate)) && !this.reducedMotion;
+    if (!this.cinematic) this.controls.autoRotateSpeed = 1.2;
 
     // selection marker & label (hidden in cinematic mode)
-    if (sel && !this.cinematic) {
+    if (sel && !this.cinematic && showNuc) {
       const vs = s.visualScale || 1;
       const nucView = this.ctrl.viewScale === 'nuclear';
       const r = sel.kind === 'atom' ? (sel.e > 0 && !nucView ? Math.max(sel.rC * 1.08, sel.rN * vs * 1.6) : sel.rN * vs * 1.8 + 0.4 * vs) : 0.6 * vs;
@@ -720,7 +783,7 @@ export class SceneRenderer {
     this.frameInfo = { calls: ri.calls, triangles: ri.triangles, points: ri.points, lines: ri.lines };
   }
 
-  updateBodies(t) {
+  updateBodies(t, showNuclear = true) {
     const d = this.dynamic;
     const p = this.preset;
     const sim = this.sim;
@@ -755,6 +818,7 @@ export class SceneRenderer {
 
     const addPoint = (x, y, z, size, r, g, b, a) => {
       if (pi >= pCap) return;
+      if (!Number.isFinite(x + y + z + size + r + g + b + a)) return; // never upload NaN / Inf
       pPos[pi * 3] = x; pPos[pi * 3 + 1] = y; pPos[pi * 3 + 2] = z;
       pCol[pi * 4] = r; pCol[pi * 4 + 1] = g; pCol[pi * 4 + 2] = b; pCol[pi * 4 + 3] = a;
       pSize[pi] = size;
@@ -768,7 +832,7 @@ export class SceneRenderer {
       arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
     };
 
-    for (const b of sim.bodies) {
+    for (const b of showNuclear ? sim.bodies : []) {
       if (b.dead) continue;
       if (b.kind === 'atom') {
         const v = this.visualFor(b, quantum, b.id === selId, filter);
@@ -1340,9 +1404,20 @@ export class SceneRenderer {
 
   bindPointer() {
     const el = this.renderer.domElement;
+    const molMode = () => this.ctrl.mode && this.ctrl.mode !== 'nuclear' && this.ctrl.mol;
+    const molOnly = () => this.ctrl.mode === 'molecular' || this.ctrl.mode === 'chemistry';
     el.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
       const ndc = this.ndc(ev);
+      if (molMode()) {
+        // molecular tools first; in Sandbox mode a miss falls through to the nuclear handlers
+        if (this.mol.onPointerDown(ev, ndc, this.ctrl.mol)) {
+          this.down = null;
+          try { el.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+          return;
+        }
+        if (molOnly()) { this.down = null; return; }
+      }
       this.down = { x: ev.clientX, y: ev.clientY, shift: ev.shiftKey };
       let hit = ev.shiftKey ? null : this.pick(ndc);
       if (hit && hit.kind !== 'atom' && hit.kind !== 'neutron') {
@@ -1368,6 +1443,7 @@ export class SceneRenderer {
       }
     });
     el.addEventListener('pointermove', (ev) => {
+      if (molMode() && this.mol.onPointerMove(ev, this.ndc(ev), this.ctrl.mol)) return;
       const dr = this.drag;
       if (!dr) return;
       if (dr.body.dead) { this.endDrag(); return; }
@@ -1387,6 +1463,10 @@ export class SceneRenderer {
       this.ctrl.dragMove(dr.body.id, pp.x, pp.y, pp.z);
     });
     const up = (ev) => {
+      if (molMode() && ev.button === 0) {
+        const used = this.mol.onPointerUp(ev, this.ndc(ev), this.ctrl.mol);
+        if (used || molOnly()) { this.down = null; return; }
+      }
       const down = this.down;
       this.down = null;
       if (this.drag) { this.endDrag(); return; }
@@ -1404,9 +1484,11 @@ export class SceneRenderer {
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', () => this.endDrag());
     el.addEventListener('dblclick', (ev) => {
+      if (molMode() && (this.mol.focusAt(this.ndc(ev), this.ctrl.mol) || molOnly())) return;
       const hit = this.pick(this.ndc(ev));
       if (hit) this.focusOn(hit);
     });
+    el.addEventListener('pointerleave', () => { if (this.mol) this.mol.hover = null; });
   }
 
   endDrag() {
@@ -1472,8 +1554,34 @@ export class SceneRenderer {
     this.controls.autoRotateSpeed = 0.45;
   }
 
+  /** Camera framing for the molecular chamber (box half-sizes in Å). */
+  frameMolecular(box, { animate = true } = {}) {
+    const r = Math.max(box.x, box.y, box.z);
+    const dist = r * 3.1 + 6;
+    const dir = new THREE.Vector3(0.45, 0.42, 1).normalize();
+    const pos = dir.multiplyScalar(dist);
+    if (animate) this.startCamAnim(pos, new THREE.Vector3(0, 0, 0), { duration: 1.0, near: 0.05, minDistance: 1 });
+    else { this.cancelCamAnim(); this.camera.position.copy(pos); this.controls.target.set(0, 0, 0); this.controls.minDistance = 1; this.controls.update(); }
+  }
+
+  /** Fly to `center` and zoom so a sphere of `radius` fills the view. */
+  frameAt(center, radius = 4) {
+    const c = new THREE.Vector3(center[0], center[1], center[2]);
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const dist = Math.max(4, radius / Math.sin((this.camera.fov * Math.PI) / 360) * 1.3 + 2);
+    this.startCamAnim(c.clone().addScaledVector(dir, dist), c, { duration: 0.8, near: 0.05, minDistance: 1 });
+  }
+
+  /** Fixed views: 'front' | 'top' | 'side' looking at `center` from `dist`. */
+  axisView(which, center = [0, 0, 0], dist = 40) {
+    const c = new THREE.Vector3(...center);
+    const off = which === 'top' ? new THREE.Vector3(0, dist, 0.001) : which === 'side' ? new THREE.Vector3(dist, 0, 0) : new THREE.Vector3(0, 0, dist);
+    this.startCamAnim(c.clone().add(off), c, { duration: 0.8 });
+  }
+
   dispose() {
     this.resizeObserver.disconnect();
+    if (this.mol) this.mol.dispose();
     this.disposeDynamic();
     this.envMap.dispose();
     this.renderer.dispose();

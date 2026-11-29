@@ -7,7 +7,9 @@ import { DEFAULT_SETTINGS, BOX } from '../physics/simulation.js';
 import { getRngState } from '../physics/random.js';
 
 export const FORMAT = 'nucleus-engine-experiment';
-export const FORMAT_VERSION = 3; // v3 adds meta (title, description, objectives) and the random seed; v2 files still load
+// v3 added meta (title, description, objectives) and the random seed; v4 adds the simulation mode and
+// the molecular scene. v2 and v3 files still load (they open in Nuclear mode).
+export const FORMAT_VERSION = 4;
 
 const ENUMS = {
   colorMode: ['natural', 'speed', 'energy'],
@@ -78,8 +80,10 @@ export function buildExperiment(ctrl) {
   return {
     format: FORMAT,
     version: FORMAT_VERSION,
-    app: 'Nucleus Engine 3.0',
+    app: 'Nucleus Engine 4.0.0',
     savedAt: new Date().toISOString(),
+    mode: ctrl.mode || 'nuclear',
+    molecular: ctrl.mol && (ctrl.mol.loaded || ctrl.mol.sim.molecules.length) ? ctrl.mol.serializeScene() : null,
     meta: ctrl.meta ? { ...ctrl.meta, objectives: ctrl.meta.objectives.map(({ text, check }) => ({ text, check })) } : null,
     seed: ctrl.seed,
     rngState: getRngState(),
@@ -219,6 +223,9 @@ export function parseExperiment(text, limits) {
     seed: Number.isInteger(data.seed) && data.seed >= 0 && data.seed <= 0xffffffff ? data.seed : null,
     rngState: Number.isInteger(data.rngState) && data.rngState >= 0 && data.rngState <= 0xffffffff ? data.rngState : null,
     version: data.version,
+    // validated field by field by MolLab.restoreScene
+    mode: data.version >= 4 && typeof data.mode === 'string' ? data.mode : 'nuclear',
+    molecular: data.version >= 4 && data.molecular && typeof data.molecular === 'object' ? data.molecular : null,
   };
 }
 
