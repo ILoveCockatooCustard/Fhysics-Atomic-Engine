@@ -567,7 +567,20 @@ input.seed { width: 104px; font-family: var(--mono); }
 @media (max-width: 1840px) { .mode-switch button { padding: 7px 8px; } }
 @media (max-width: 1640px) { .mode-label { display: none; } .mode-switch button { padding: 7px 10px; } }
 /* the top bar never squeezes its buttons: it scrolls instead, and the brand text gives way first */
-.topbar > .brand, .topbar > .mode-switch, .topbar > .topright, .tbtn, .transport > .chip { flex-shrink: 0; }
+.topbar > .brand, .topbar > .mode-switch, .topbar > .pop-anchor, .topbar > .topright, .tbtn, .transport > .chip { flex-shrink: 0; }
+
+/* 4.0.1 workspaces */
+.mode-switch button { position: relative; }
+.ws-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+.popover.ws-pop { left: 330px; right: auto; width: 360px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.ws-head { display: flex; justify-content: space-between; align-items: center; color: var(--cyan); }
+.ws-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ws-list li { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 6px; align-items: center; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: 12px; }
+.ws-list li.on { border-color: rgba(94,240,255,0.55); background: rgba(94,240,255,0.08); }
+.ws-list .ws-name { font-weight: 600; }
+.ws-list .ws-state { font: 11px var(--mono); color: var(--ink-2); }
+.ws-list .ws-info { grid-column: 2 / 4; font-size: 11px; }
+.ws-transfer, .ws-clear { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; font-size: 12px; }
 @media (max-width: 1760px) {
   .brand-name { font-size: 0; letter-spacing: 0; }
   .brand-name .ver { font-size: 10px; margin-left: 0; }

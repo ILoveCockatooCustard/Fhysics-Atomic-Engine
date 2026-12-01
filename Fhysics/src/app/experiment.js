@@ -4,12 +4,19 @@
 
 import { makeAtom, makeNeutron, makeRadiation, RADIATION_STYLE, setNextId } from '../physics/bodies.js';
 import { DEFAULT_SETTINGS, BOX } from '../physics/simulation.js';
-import { getRngState } from '../physics/random.js';
+/** Validate a saved camera { position: [x,y,z], target: [x,y,z] } (or return null). */
+export function parseCamera(c) {
+  const ok = (a, lim) => Array.isArray(a) && a.length === 3 && a.every((v) => typeof v === 'number' && isFinite(v)) ? a.map((v) => Math.max(-lim, Math.min(lim, v))) : null;
+  if (!c || typeof c !== 'object') return null;
+  const position = ok(c.position, 300), target = ok(c.target, 300);
+  return position && target ? { position, target } : null;
+}
 
 export const FORMAT = 'nucleus-engine-experiment';
-// v3 added meta (title, description, objectives) and the random seed; v4 adds the simulation mode and
-// the molecular scene. v2 and v3 files still load (they open in Nuclear mode).
-export const FORMAT_VERSION = 4;
+// v3 added meta (title, description, objectives) and the random seed; v4 added the simulation mode and
+// the molecular scene; v5 (4.0.1) stores every workspace separately (Nuclear, Molecular, Chemistry,
+// Sandbox). v2–v4 files still load.
+export const FORMAT_VERSION = 5;
 
 const ENUMS = {
   colorMode: ['natural', 'speed', 'energy'],
@@ -73,33 +80,59 @@ function serializeBody(b) {
   return o;
 }
 
-export function buildExperiment(ctrl) {
-  const sim = ctrl.sim;
-  const cam = ctrl.renderer ? ctrl.renderer.cameraState() : null;
-  const sel = ctrl.selectedBody();
+/**
+ * The nuclear part of a workspace. `src` = { sim, meta, seed, rngState, presetId, selectedId, camera }
+ * (the controller supplies it for the active nuclear world or a stored one).
+ */
+export function nuclearBlock(src) {
+  const sim = src.sim;
+  const live = sim.bodies.filter((b) => !b.dead);
+  const sel = src.selectedId != null ? live.find((b) => b.id === src.selectedId) : null;
   return {
-    format: FORMAT,
-    version: FORMAT_VERSION,
-    app: 'Nucleus Engine 4.0.0',
-    savedAt: new Date().toISOString(),
-    mode: ctrl.mode || 'nuclear',
-    molecular: ctrl.mol && (ctrl.mol.loaded || ctrl.mol.sim.molecules.length) ? ctrl.mol.serializeScene() : null,
-    meta: ctrl.meta ? { ...ctrl.meta, objectives: ctrl.meta.objectives.map(({ text, check }) => ({ text, check })) } : null,
-    seed: ctrl.seed,
-    rngState: getRngState(),
-    presetId: ctrl.presetId,
+    meta: src.meta ? { ...src.meta, objectives: src.meta.objectives.map(({ text, check }) => ({ text, check })) } : null,
+    seed: src.seed,
+    rngState: src.rngState,
+    presetId: src.presetId,
     settings: { ...sim.settings },
-    camera: cam,
-    selectedIndex: sel ? sim.bodies.indexOf(sel) : -1,
+    camera: src.camera || null,
+    selectedIndex: sel ? live.indexOf(sel) : -1,
     sim: {
       time: sim.time,
       counters: { ...sim.counters },
       energy: { ...sim.energy },
       history: sim.history,
       reactions: sim.reactions,
-      bodies: sim.bodies.filter((b) => !b.dead).map(serializeBody),
+      bodies: live.map(serializeBody),
     },
   };
+}
+
+export function buildExperiment(ctrl) {
+  // top level = the Nuclear workspace (the same layout as v2–v4 files)
+  const ws = ctrl.workspaces;
+  const out = {
+    format: FORMAT,
+    version: FORMAT_VERSION,
+    app: 'Nucleus Engine 4.0.1',
+    savedAt: new Date().toISOString(),
+    mode: ctrl.mode || 'nuclear',
+    ...nuclearBlock(ctrl.nuclearSource('nuclear')),
+  };
+  if (!ws) return out; // (defensive: older controller)
+  const scene = (id) => (ws[id].initialized ? ws[id].lab.serializeScene() : null);
+  out.molecular = scene('molecular');
+  out.workspaces = {
+    nuclear: { initialized: ws.nuclear.initialized },
+    molecular: { initialized: ws.molecular.initialized, camera: ctrl.cameraOf('molecular') },
+    chemistry: { initialized: ws.chemistry.initialized, molecular: scene('chemistry'), camera: ctrl.cameraOf('chemistry') },
+    sandbox: {
+      initialized: ws.sandbox.initialized,
+      nuclear: ws.sandbox.initialized ? nuclearBlock(ctrl.nuclearSource('sandbox')) : null,
+      molecular: scene('sandbox'),
+      camera: ctrl.cameraOf('sandbox'),
+    },
+  };
+  return out;
 }
 
 export function downloadJSON(obj, filename) {
@@ -166,6 +199,28 @@ export function parseExperiment(text, limits) {
   try { data = JSON.parse(text); } catch { throw new Error('The file is not valid JSON.'); }
   if (!data || typeof data !== 'object' || data.format !== FORMAT) throw new Error('This is not a Nucleus Engine experiment file.');
   if (typeof data.version !== 'number' || data.version > FORMAT_VERSION) throw new Error(`Unsupported file version (${data.version}).`);
+  const nuc = parseNuclearBlock(data, limits);
+  const ws = data.version >= 5 && data.workspaces && typeof data.workspaces === 'object' ? data.workspaces : null;
+  const obj = (v) => (v && typeof v === 'object' ? v : null);
+  return {
+    ...nuc,
+    savedAt: str(data.savedAt, 40),
+    version: data.version,
+    // validated field by field by MolLab.restoreScene / parseNuclearBlock when applied
+    mode: data.version >= 4 && typeof data.mode === 'string' ? data.mode : 'nuclear',
+    molecular: data.version >= 4 ? obj(data.molecular) : null,
+    workspaces: ws ? {
+      nuclear: obj(ws.nuclear),
+      molecular: obj(ws.molecular),
+      chemistry: obj(ws.chemistry),
+      sandbox: obj(ws.sandbox),
+    } : null,
+  };
+}
+
+/** Validate the nuclear part of a workspace (top level of a file, or a v5 sandbox workspace). */
+export function parseNuclearBlock(data, limits) {
+  if (!data || typeof data !== 'object') throw new Error('Missing nuclear workspace data.');
   const s = data.sim && typeof data.sim === 'object' ? data.sim : {};
   const time = num(s.time, 0, 1e7, 0);
   const caps = { atom: limits.maxAtoms, neutron: 220, radiation: limits.maxFree };
@@ -218,14 +273,9 @@ export function parseExperiment(text, limits) {
     time, counters, energy, history, reactions, bodies, camera,
     selectedIndex: selIdx,
     dropped,
-    savedAt: str(data.savedAt, 40),
     meta: parseMeta(data.meta),
     seed: Number.isInteger(data.seed) && data.seed >= 0 && data.seed <= 0xffffffff ? data.seed : null,
     rngState: Number.isInteger(data.rngState) && data.rngState >= 0 && data.rngState <= 0xffffffff ? data.rngState : null,
-    version: data.version,
-    // validated field by field by MolLab.restoreScene
-    mode: data.version >= 4 && typeof data.mode === 'string' ? data.mode : 'nuclear',
-    molecular: data.version >= 4 && data.molecular && typeof data.molecular === 'object' ? data.molecular : null,
   };
 }
 

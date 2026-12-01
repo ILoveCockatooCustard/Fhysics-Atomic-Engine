@@ -10,13 +10,40 @@ watch **chemical reactions** rearrange bonds, explore **states of matter** and g
 There is no build step: the app is plain ES modules. React, htm and Three.js load from a CDN
 through an import map, so it runs as is on GitHub Pages or any static server.
 
+## What's new in 4.0.1 — independent workspaces
+
+Each of the four modes now has its **own workspace**. Before 4.0.1 the modes shared one molecular
+world, so a Chemistry demonstration kept running after switching to Molecular mode.
+
+- **What a workspace keeps:**
+  - its particles, molecules, demonstrations and settings, including its speed
+  - its run state (playing, paused or stopped)
+  - its event log, panel tabs and camera
+  - the Sandbox has its own nuclear world, separate from Nuclear mode's
+- **Switching modes** pauses the workspace you leave. Coming back restores its exact state:
+  - a reaction stays half-way through its bond rearrangement
+  - a scheduled decay is still pending
+  - the timeline position is kept
+- **Play** runs only the current workspace. Inactive workspaces never advance, react, or fire
+  timers or scheduled events. Slow motion, visual effects and camera moves end at the switch.
+- **Clear Scene** clears only the current workspace.
+- **Workspaces panel** (grid icon next to the mode switch) shows the status of every workspace and
+  offers two actions:
+  - **Clear all workspaces** (asks for confirmation first)
+  - **copy or move molecules** between the Molecular, Chemistry and Sandbox workspaces. This is
+    the only way molecules ever cross between workspaces.
+- **Session files** are format version 5 and save all four workspaces. Automatic recovery uses
+  the same format.
+
+My molecules and challenge progress belong to the browser, so they are shared by all workspaces.
+
 ## What's new in 4.0 — the Molecular Update
 
 **Simulation modes** (top bar): **Nuclear Physics** (everything from 3.x), **Molecular Physics**,
-**Chemistry Laboratory**, and a **Free Sandbox** that shows the nuclear and molecular worlds side
-by side. The nuclear and molecular physics are separate models. In the Sandbox they share the
-view but do not interact, and in the two molecular modes the nuclear simulation is not stepped at
-all, so it costs nothing.
+**Chemistry Laboratory**, and a **Free Sandbox** that shows a nuclear and a molecular world side
+by side. The nuclear and molecular physics are separate models: in the Sandbox they share the
+view but do not interact. Only the active mode's workspace is stepped, so inactive ones cost
+nothing.
 
 | Feature | Where |
 |---|---|
@@ -34,7 +61,7 @@ all, so it costs nothing.
 | **Rendering reliability**: a sanitize pass removes NaN / Infinity before the bloom chain, every value uploaded by the molecular renderer is checked, and the 3.0.1 shader clamp stays. Tested on all four graphics presets | — |
 | **Save format v4** stores the mode and the molecular scene; version 2 and 3 files still load (in Nuclear mode) | 💾 button |
 | **Version Status page** ([versions.html](versions.html)) with a button in the top bar | tag icon |
-| **Automated tests**: 9 suites, 287 checks | `python tests/run_tests.py` |
+| **Automated tests**: 9 suites, 287 checks (4.0.1: 10 suites, 326 checks) | `python tests/run_tests.py` |
 
 ## What's new in 3.0
 
@@ -133,6 +160,7 @@ The runner works like this:
 | `06_v3_features` | Microscope; auto-framing; visual size leaves physics unchanged; labels; cloud-chamber tracks (α yes, γ no); screenshots (alpha, 2×); all six stellar stages; objectives; share links; v2 file compatibility; tutorial; accessibility; MSAA and shadows |
 | `07_smoke` | 7 presets × 4 graphics levels with all overlays; every tab renders; version number; version status page |
 | `08_molecular` | Molecular construction (place, grow, bond, cycle bond order, ionic transfer, erase, split, duplicate, copy / paste, rotate, undo / redo); library formulas, bond lengths and VSEPR angles (H₂O, CH₄, NH₃, CO₂, O₃), flat benzene and caffeine; JSON round-trip and hostile files; collection storage; bond and angle constraints under thermal motion; NaN repair, speed caps and atom limits; elastic and inelastic collisions with momentum conservation; launcher; save / load v4, v3 compatibility, hostile molecular sections, recovery; every chemistry demo balanced and conserving atoms; crystal coordination numbers; states of matter (solid, gas, thermostat, diffusion, density, volume); distance / angle tools and CSV |
+| `10_workspaces` | The reported 4.0.0 bug (a running Chemistry demo must not continue in Molecular mode); separate nuclear worlds for Nuclear and Sandbox; a pending decay does not fire in an inactive workspace; all 12 mode switches while running and while paused, checking that only the active workspace advances; per-workspace settings and speed; Clear Scene; copy / move transfer; v5 save / load of every workspace; v4 and v3 files; Clear All with confirmation; the renderer shows only the active workspace |
 | `09_molecular_ui_render` | 4 graphics presets × 4 scenes × 3 view styles render finite HDR values and a visible image; an injected NaN shader cannot black out the frame (sanitize pass); the 3.0.1 shader clamp is present; every molecular / chemistry tab and button; Sandbox layout; keyboard shortcuts; pointer tools (place, grow, select, aim, launch) |
 
 ## Version status page
@@ -249,7 +277,8 @@ unchanged continuation repeats the original exactly.
 
 ### Experiment files and sharing
 
-**Save** writes a `.json` file (format `nucleus-engine-experiment`, version 4). It contains:
+**Save** writes a `.json` file (format `nucleus-engine-experiment`, version 5). The top level is
+the Nuclear workspace (the same layout as older files), plus the other three workspaces. It contains:
 
 - every particle's state, with exact values
 - all settings
@@ -258,10 +287,16 @@ unchanged continuation repeats the original exactly.
 - the graph and reaction history
 - the camera position and the selected particle
 - the experiment's title, author, description and objectives
-- (version 4) the simulation mode and the molecular scene: molecules with positions and
-  velocities, chamber size, molecular settings, view options and the chemical reaction history
+- the simulation mode and each molecular workspace's scene: molecules with positions and
+  velocities, chamber size, molecular settings, speed, view options and the chemical reaction history
+- (version 5) a `workspaces` section: the Chemistry scene, the Sandbox's own nuclear world and
+  molecular scene, and each workspace's camera
 
-**Version 2 and 3 files still load**, in Nuclear mode.
+**Older files still load:**
+
+- **Versions 2 and 3** restore the Nuclear workspace and leave the others as they are.
+- **Version 4** files also restore their molecular scene, into the workspace of the mode they
+  were saved in.
 
 **Molecule files** (format `nucleus-engine-molecules`, version 1) hold one or more molecules:
 name, atoms (element symbol, position in Å, optional charge) and bonds (`[i, j, 1|2|3|"ionic"]`).

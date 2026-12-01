@@ -292,7 +292,7 @@ async (T, n) => {
   const pos0 = sim.molecules[0].atoms[3].x;
   const text = n.experimentJSON(false);
   const saved = JSON.parse(text);
-  T.ok('save file is format v4 with mode and molecular scene', saved.version === 4 && saved.mode === 'molecular' && saved.molecular && saved.molecular.molecules.length === 2);
+  T.ok('save file is format v5 with mode, molecular scene and all workspaces', saved.version === 5 && saved.mode === 'molecular' && saved.molecular && saved.molecular.molecules.length === 2 && saved.workspaces && 'sandbox' in saved.workspaces);
   lab.clearScene();
   n.setMode('nuclear');
   T.ok('loading a v4 file restores the molecular scene and mode', n.loadExperimentText(text, 't') && n.mode === 'molecular'
@@ -318,21 +318,23 @@ async (T, n) => {
   const unbalanced = CHEM_REACTIONS.filter((r) => !isBalanced(r)).map((r) => r.id);
   T.ok(`all ${CHEM_REACTIONS.length} reaction demonstrations are balanced`, unbalanced.length === 0, unbalanced.join(', '));
   n.setMode('chemistry');
+  const chemLab = n.mol, chemSim = chemLab.sim;
+  T.ok('Chemistry mode has its own workspace lab', chemLab !== lab && chemSim !== sim);
   const nuclearReactions = n.sim.reactions.length;
   const chemBad = [];
   for (const r of CHEM_REACTIONS) {
-    lab.loadChem(r.id);
-    const atoms0 = sim.atomCount();
-    for (let i = 0; i < 600 && lab.chem.phase !== 'done'; i++) lab.step(1 / 60);
-    const res = lab.chem.result;
-    if (!res || !res.conserved || sim.atomCount() !== atoms0) { chemBad.push(r.id); continue; }
-    const expected = r.products.flatMap(([id, k]) => Array(k).fill(lab.formulaPlain(lab.buildFromLibrary(id)))).sort().join();
-    const got = sim.molecules.map((m) => lab.formulaPlain(m)).sort().join();
+    chemLab.loadChem(r.id);
+    const atoms0 = chemSim.atomCount();
+    for (let i = 0; i < 600 && chemLab.chem.phase !== 'done'; i++) chemLab.step(1 / 60);
+    const res = chemLab.chem.result;
+    if (!res || !res.conserved || chemSim.atomCount() !== atoms0) { chemBad.push(r.id); continue; }
+    const expected = r.products.flatMap(([id, k]) => Array(k).fill(chemLab.formulaPlain(chemLab.buildFromLibrary(id)))).sort().join();
+    const got = chemSim.molecules.map((m) => chemLab.formulaPlain(m)).sort().join();
     if (expected !== got) chemBad.push(`${r.id}: ${got} ≠ ${expected}`);
   }
   T.ok('every reaction demo turns reactants into the listed products with all atoms conserved', chemBad.length === 0, chemBad.join('; '));
-  T.ok('chemical reactions are recorded separately from nuclear reactions', lab.chemHistory.length >= CHEM_REACTIONS.length && lab.chemHistory.every((h) => h.kind === 'chemical') && n.sim.reactions.length === nuclearReactions);
-  T.ok('the NaCl demo produces Na⁺ and Cl⁻ ions', (() => { lab.loadChem('nacl'); for (let i = 0; i < 600 && lab.chem.phase !== 'done'; i++) lab.step(1 / 60); return sim.atoms.filter((a) => a.Z === 11).every((a) => a.charge === 1) && sim.atoms.filter((a) => a.Z === 17).every((a) => a.charge === -1); })());
+  T.ok('chemical reactions are recorded separately from nuclear reactions', chemLab.chemHistory.length >= CHEM_REACTIONS.length && chemLab.chemHistory.every((h) => h.kind === 'chemical') && n.sim.reactions.length === nuclearReactions);
+  T.ok('the NaCl demo produces Na⁺ and Cl⁻ ions', (() => { chemLab.loadChem('nacl'); for (let i = 0; i < 600 && chemLab.chem.phase !== 'done'; i++) chemLab.step(1 / 60); return chemSim.atoms.filter((a) => a.Z === 11).every((a) => a.charge === 1) && chemSim.atoms.filter((a) => a.Z === 17).every((a) => a.charge === -1); })());
 
   // ---------------------------------------------------------------- crystals
   n.setMode('molecular');

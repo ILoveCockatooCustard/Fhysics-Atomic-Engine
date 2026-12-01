@@ -25,7 +25,7 @@ async (T, n) => {
     await T.wait(120);
     T.ok(`tab "${t}" renders`, b.getAttribute('aria-selected') === 'true' && document.querySelectorAll('.section').length > 0);
   }
-  T.eq('version number', document.querySelector('.ver').textContent, '4.0.0');
+  T.eq('version number', document.querySelector('.ver').textContent, '4.0.1');
   // version status page: button in the top bar, and a well-formed versions.json
   const vbtn = document.querySelector('[data-version-status]');
   T.ok('top bar links to the version status page', vbtn && vbtn.getAttribute('href') === 'versions.html');

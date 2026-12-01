@@ -86,7 +86,7 @@ function StateBadge({ ctrl }) {
     cls = 'review';
     text = ctrl.playback < 0 ? '◀◀ REWINDING' : ctrl.playback > 0 ? 'REPLAYING ▶▶' : `REVIEW — frame ${Math.round(tl.pos) + 1}/${tl.length} · Play resumes here`;
   } else {
-    text = st === 'playing' ? `RUNNING · ${ctrl.sim.settings.speed.toFixed(ctrl.sim.settings.speed < 1 ? 2 : 1)}×${ctrl.timeScale < 0.99 ? ' · SLOW-MO' : ''}${ctrl.molecularActive() && ctrl.mol.sim.lagging ? ' · heavy scene (slowed)' : ''}`
+    text = st === 'playing' ? `RUNNING · ${ctrl.speedValue().toFixed(ctrl.speedValue() < 1 ? 2 : 1)}×${ctrl.timeScale < 0.99 ? ' · SLOW-MO' : ''}${ctrl.molecularActive() && ctrl.mol.sim.lagging ? ' · heavy scene (slowed)' : ''}`
       : st === 'paused' ? 'PAUSED' : 'STOPPED — press Play to start';
   }
   const t = ctrl.molOnly() ? ctrl.mol.sim.time : ctrl.sim.time;
@@ -112,7 +112,7 @@ function HelpModal({ onClose, onShortcuts }) {
         <div className="modal-body">
           <h3>New in 4.0 — the Molecular Update</h3>
           <ul>
-            <li><b>Simulation modes</b> (top bar): Nuclear Physics, Molecular Physics, Chemistry Laboratory and a Free Sandbox showing both worlds. Nuclear and molecular physics are separate models: in the Sandbox they share the view but do not interact.</li>
+            <li><b>Simulation modes</b> (top bar): Nuclear Physics, Molecular Physics, Chemistry Laboratory and a Free Sandbox showing both worlds. Nuclear and molecular physics are separate models: in the Sandbox they share the view but do not interact. Each mode has its <b>own workspace</b> (4.0.1): switching pauses the one you leave and restores it exactly when you return. The Workspaces button next to the modes lets you copy or move molecules between workspaces, or clear them all.</li>
             <li><b>Molecular builder</b>: place atoms of any element, bond them (single, double, triple or ionic), move and rotate them, Auto-arrange into VSEPR geometries, undo / redo, copy / paste / duplicate, save to My molecules, export and import JSON. Formula and molecular mass update live. Valence checks flag unusual structures — passing them does <b>not</b> mean a molecule is stable or exists.</li>
             <li><b>Library</b> of molecules (water to caffeine, NaCl as formula unit and lattice), <b>launcher</b> with trajectory preview, <b>states of matter</b>, <b>crystal structures</b>, <b>measuring instruments</b> with CSV export, <b>challenges</b> and automatic session <b>recovery</b>.</li>
             <li><b>Chemistry Laboratory</b>: predefined, balanced textbook reactions. Bonds break and form while every atom is kept; ΔH values are literature data. The engine does not predict reactions.</li>
@@ -247,8 +247,8 @@ export function App({ ctrl }) {
       else if (k === '-' || k === '_') ctrl.set('visualScale', Math.max(0.5, +(ctrl.sim.settings.visualScale - 0.25).toFixed(2)));
       else if (k === 'F2' || k === '`') { e.preventDefault(); ctrl.togglePerf(); }
       else if (k === '?') setKeys((v) => !v);
-      else if (k === '[') ctrl.set('speed', Math.max(0.1, +(ctrl.sim.settings.speed / 1.5).toPrecision(2)));
-      else if (k === ']') ctrl.set('speed', Math.min(10, +(ctrl.sim.settings.speed * 1.5).toPrecision(2)));
+      else if (k === '[') ctrl.setSpeed(Math.max(0.1, +(ctrl.speedValue() / 1.5).toPrecision(2)));
+      else if (k === ']') ctrl.setSpeed(Math.min(10, +(ctrl.speedValue() * 1.5).toPrecision(2)));
       else if (k === 'Tab' && (tag === 'body' || tag === 'canvas')) { e.preventDefault(); ctrl.cycleSelection(e.shiftKey ? -1 : 1); }
       else if (k === 'Escape') {
         if (ctrl.editorOpen) ctrl.setEditorOpen(false);

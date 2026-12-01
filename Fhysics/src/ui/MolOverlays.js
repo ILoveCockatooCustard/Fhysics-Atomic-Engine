@@ -1,6 +1,6 @@
 // Viewport overlays for the molecular modes (tool bar, element legend, reaction card, phase badge),
 // the simulation-mode switch for the top bar, and the session-recovery banner.
-import { html } from './lib.js';
+import { html, useState } from './lib.js';
 import { Tag } from './widgets.js';
 import { MOL_TOOLS } from '../molecular/molLab.js';
 import { MODES } from '../app/controller.js';
@@ -8,10 +8,68 @@ import { cpkCSS, symbolOf, elementCounts } from '../molecular/chem.js';
 import { ELEMENT_BY_Z } from '../data/elements.js';
 
 export function ModeSwitch({ ctrl }) {
-  return html`<div className="mode-switch" role="radiogroup" aria-label="Simulation mode">
-    ${MODES.map((m) => html`<button key=${m.id} role="radio" aria-checked=${ctrl.mode === m.id} data-mode=${m.id}
-      className=${ctrl.mode === m.id ? 'on' : ''} onClick=${() => ctrl.setMode(m.id)} title=${m.title}>
-      <span className="mode-icon">${m.icon}</span><span className="mode-label">${m.label}</span></button>`)}
+  return html`<div className="mode-switch" role="radiogroup" aria-label="Simulation mode (each mode has its own workspace)">
+    ${MODES.map((m) => {
+      const paused = ctrl.mode !== m.id && ctrl.workspaces[m.id].state === 'paused';
+      return html`<button key=${m.id} role="radio" aria-checked=${ctrl.mode === m.id} data-mode=${m.id}
+        className=${`${ctrl.mode === m.id ? 'on' : ''} ${paused ? 'ws-paused' : ''}`} onClick=${() => ctrl.setMode(m.id)}
+        title=${`${m.title}${paused ? ' — workspace paused, it continues where you left it' : ''}`}>
+        <span className="mode-icon">${m.icon}</span><span className="mode-label">${m.label}</span>${paused && html`<i className="ws-dot" aria-label="paused"></i>`}</button>`;
+    })}
+  </div>`;
+}
+
+const STATE_TEXT = { playing: 'running', paused: 'paused', stopped: 'stopped' };
+
+/** Workspaces popover: status of every mode's workspace, molecule transfer and Clear All. */
+export function WorkspacePanel({ ctrl, onClose }) {
+  const [confirm, setConfirm] = useState(false);
+  const lab = ctrl.workspaces[ctrl.mode].lab;
+  const targets = ['molecular', 'chemistry', 'sandbox'].filter((id) => id !== ctrl.mode);
+  const [target, setTarget] = useState(targets[0]);
+  const t = targets.includes(target) ? target : targets[0];
+  const nSel = lab ? lab.selected().length : 0;
+  return html`<div className="popover ws-pop" role="dialog" aria-label="Workspaces">
+    <div className="ws-head"><b>Workspaces</b><button className="iconbtn small" onClick=${onClose} aria-label="Close">✕</button></div>
+    <p className="hint">Each mode keeps its own particles, molecules, demonstrations and settings. Switching pauses the workspace you leave; it continues exactly where it was when you come back.</p>
+    <ul className="ws-list">
+      ${MODES.map((m) => {
+        const s = ctrl.workspaceSummary(m.id);
+        const parts = [];
+        if (s.particles != null) parts.push(`${s.particles} nuclear particles`);
+        if (s.molecules != null) parts.push(`${s.molecules} molecules`);
+        if (s.chem) parts.push(s.chem);
+        return html`<li key=${m.id} className=${s.active ? 'on' : ''} data-ws=${m.id}>
+          <span className="mode-icon">${m.icon}</span>
+          <span className="ws-name">${m.label}${s.active ? ' (current)' : ''}</span>
+          <span className="ws-state">${s.initialized ? STATE_TEXT[s.state] : 'not opened yet'}</span>
+          <span className="ws-info muted">${s.initialized ? parts.join(' · ') || 'empty' : ''}</span>
+        </li>`;
+      })}
+    </ul>
+    ${lab && html`<div className="ws-transfer">
+      <b>Transfer molecules</b>
+      <label className="select-row"><span>To workspace</span>
+        <select value=${t} onChange=${(e) => setTarget(e.target.value)} aria-label="Target workspace">
+          ${targets.map((id) => html`<option key=${id} value=${id}>${MODES.find((m) => m.id === id).label}</option>`)}
+        </select>
+      </label>
+      <div className="btn-row wrap">
+        <button className="btn small primary" data-transfer="copy" disabled=${!nSel} onClick=${() => ctrl.transferMolecules(t)}>Copy ${nSel || ''} selected</button>
+        <button className="btn small" data-transfer="move" disabled=${!nSel} onClick=${() => ctrl.transferMolecules(t, { move: true })}>Move selected</button>
+        <button className="btn small" data-transfer="all" onClick=${() => ctrl.transferMolecules(t, { all: true })}>Copy all</button>
+      </div>
+      <p className="hint">Only these buttons ever move molecules between workspaces. Nuclear particles stay in their own world.</p>
+    </div>`}
+    <div className="ws-clear">
+      ${confirm
+        ? html`<p className="warn-text">Clear all four workspaces? Every particle, molecule, demonstration and log is removed. This cannot be undone.</p>
+          <div className="btn-row">
+            <button className="btn small danger" data-confirm-clear onClick=${() => { ctrl.clearAllWorkspaces(); setConfirm(false); }}>Yes, clear all</button>
+            <button className="btn small" data-cancel-clear onClick=${() => setConfirm(false)}>Cancel</button>
+          </div>`
+        : html`<button className="btn small danger" data-clear-all onClick=${() => setConfirm(true)}>Clear all workspaces…</button>`}
+    </div>
   </div>`;
 }
 

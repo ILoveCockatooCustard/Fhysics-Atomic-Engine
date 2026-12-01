@@ -3,7 +3,7 @@ import { html, useState } from './lib.js';
 import { Slider } from './widgets.js';
 import { GRAPHICS_PRESETS } from '../render/renderer.js';
 import { VERSION } from '../app/controller.js';
-import { ModeSwitch } from './MolOverlays.js';
+import { ModeSwitch, WorkspacePanel } from './MolOverlays.js';
 
 function ScreenshotMenu({ ctrl, onClose }) {
   const [transparent, setTransparent] = useState(false);
@@ -27,6 +27,7 @@ function ScreenshotMenu({ ctrl, onClose }) {
 
 export function TopBar({ ctrl, onHelp, onShortcuts, onLoad }) {
   const [shotOpen, setShotOpen] = useState(false);
+  const [wsOpen, setWsOpen] = useState(false);
   const s = ctrl.sim.settings;
   const st = ctrl.state;
   const molOnly = ctrl.molOnly();
@@ -50,6 +51,13 @@ export function TopBar({ ctrl, onHelp, onShortcuts, onLoad }) {
         </div>
       </div>
       <${ModeSwitch} ctrl=${ctrl} />
+      <span className="pop-anchor">
+        <button className=${`iconbtn ${wsOpen ? 'on' : ''}`} data-workspaces onClick=${() => setWsOpen(!wsOpen)}
+          title="Workspaces: status of every mode, transfer molecules, clear all" aria-label="Workspaces" aria-expanded=${wsOpen}>
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8"/><rect x="13" y="4" width="8" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8"/><rect x="3" y="13" width="8" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8"/><rect x="13" y="13" width="8" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8"/></svg>
+        </button>
+        ${wsOpen && html`<${WorkspacePanel} ctrl=${ctrl} onClose=${() => setWsOpen(false)} />`}
+      </span>
 
       <div className="transport">
         <button className=${`tbtn play ${st === 'playing' ? 'active' : ''}`} onClick=${() => ctrl.play()} title="Play (Space)">
@@ -68,9 +76,9 @@ export function TopBar({ ctrl, onHelp, onShortcuts, onLoad }) {
           <svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.6 4.7l1.9.6A5 5 0 1 0 12 7v3L7.5 6 12 2z"/></svg><span>Reset</span>
         </button>
         <div className="speed">
-          <${Slider} label="Speed" value=${s.speed} min=${0.1} max=${10} log=${true}
-            onChange=${(v) => ctrl.set('speed', v)} format=${(v) => `${v.toFixed(v < 1 ? 2 : 1)}×`}
-            hint="Simulation speed (0.1× – 10×)" />
+          <${Slider} label="Speed" value=${ctrl.speedValue()} min=${0.1} max=${10} log=${true}
+            onChange=${(v) => ctrl.setSpeed(v)} format=${(v) => `${v.toFixed(v < 1 ? 2 : 1)}×`}
+            hint="Simulation speed of this workspace (0.1× – 10×)" />
         </div>
         <button className=${`chip ${gravityOn ? 'on' : ''}`} onClick=${toggleGravity} title=${molOnly ? 'Gravity in the molecular chamber' : 'Sandbox gravity (pulls particles to the floor)'}>
           <span className="chip-dot"></span>Gravity

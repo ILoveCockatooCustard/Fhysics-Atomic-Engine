@@ -56,9 +56,16 @@ const csvCell = (v) => {
 };
 
 export class MolLab {
-  constructor(ctrl) {
+  /**
+   * One molecular workspace (Molecular, Chemistry and Sandbox modes each own one). `shared` holds
+   * what belongs to the browser rather than to a workspace: My molecules and challenge progress.
+   */
+  constructor(ctrl, { id = 'molecular', shared = null } = {}) {
     this.ctrl = ctrl;
+    this.id = id;
+    this.shared = shared || MolLab.createShared();
     this.sim = new MolSim();
+    this.speed = 1; // simulation speed of this workspace (Molecular / Chemistry modes)
     this.tool = 'select';
     this.element = 6;
     this.bondOrder = 1; // 1 | 2 | 3 | 'ionic'
@@ -70,7 +77,6 @@ export class MolLab {
     this.undoStack = [];
     this.redoStack = [];
     this.clipboard = null;
-    this.collection = this.loadCollection();
     this.view = { ...DEFAULT_VIEW };
     this.launcher = { source: 'lib:h2o', speed: 40, count: 1, spread: 1.6, aimMode: 'mouse', targetId: null, slowMo: true };
     this.aim = { point: [0, 0, 0], origin: [-14, 2, 0], dir: [1, 0, 0], valid: false };
@@ -81,11 +87,19 @@ export class MolLab {
     this.crystalOpts = { type: 'fcc', cells: 2, element: null };
     this.snapshotAtPlay = null;
     this.flags = { phases: new Set() };
-    this.done = new Set(loadJSON(CHALLENGE_KEY, []).filter((x) => typeof x === 'string'));
     this.editVersion = 0;
     this.trailReset = 0;
-    this.loaded = false;
   }
+
+  /** Browser-wide molecular data shared by all workspaces. */
+  static createShared() {
+    return { collection: MolLab.prototype.loadCollection.call(null), done: new Set(loadJSON(CHALLENGE_KEY, []).filter((x) => typeof x === 'string')) };
+  }
+
+  get collection() { return this.shared.collection; }
+  set collection(v) { this.shared.collection = v; }
+  get done() { return this.shared.done; }
+  set done(v) { this.shared.done = v; }
 
   // ---------------------------------------------------------------- helpers
   get molecules() { return this.sim.molecules; }
@@ -137,6 +151,7 @@ export class MolLab {
       partition: this.sim.partition ? { ...this.sim.partition } : null,
       ramp: this.sim.ramp ? { ...this.sim.ramp, t0: this.sim.ramp.t0 - this.sim.time } : null,
       time: this.sim.time,
+      speed: this.speed,
       scene: { ...this.scene },
       view: { ...this.view },
       chemHistory: this.chemHistory.slice(-50).map((r) => ({ id: r.id, t: r.t, title: r.title, equation: r.equation, dH: r.dH, conserved: r.conserved })),
@@ -185,6 +200,7 @@ export class MolLab {
     this.sim.settings = set;
     if (data.partition && typeof data.partition.x === 'number') this.sim.partition = { x: num(data.partition.x, -60, 60, 0) };
     this.sim.time = num(data.time, 0, 1e7, 0);
+    if (typeof data.speed === 'number') this.speed = num(data.speed, 0.1, 10, 1);
     if (data.ramp && typeof data.ramp === 'object') this.sim.ramp = { from: num(data.ramp.from, 0, 2000, 300), to: num(data.ramp.to, 0, 2000, 300), dur: num(data.ramp.dur, 0.1, 1000, 10), t0: this.sim.time + num(data.ramp.t0, -1000, 0, 0) };
     for (const m of mols) { this.sim.molecules.push(m); for (const a of m.atoms) bumpIds(a.id, m.id); }
     this.sim.markDirty();
@@ -687,6 +703,45 @@ export class MolLab {
     reader.readAsText(file);
   }
 
+  // ---------------------------------------------------------------- transfer between workspaces
+  /**
+   * Copy (or move) molecules from this workspace into another molecular workspace. Only an
+   * explicit user action calls this: workspaces never share molecules otherwise. Velocities are
+   * kept; reaction-demo state is not (a transferred molecule is an ordinary molecule there).
+   * Returns the molecules created in the target.
+   */
+  transferTo(target, { move = false, all = false } = {}) {
+    if (!target || target === this) return [];
+    const src = (all ? this.sim.molecules : this.selected()).filter((m) => !m.atoms.some((a) => a.kin));
+    if (!src.length) { this.toast(all ? 'This workspace has no molecules to transfer.' : 'Select the molecules to transfer first.'); return []; }
+    const atoms = src.reduce((s, m) => s + m.atoms.length, 0);
+    if (!target.sim.canAdd(atoms, src.length)) { this.toast('Not enough room under the target workspace\'s particle limit.', 'warn'); return []; }
+    target.pushUndo();
+    const made = [];
+    for (const m of src) {
+      const copy = this.cloneMolecule(m);
+      for (let i = 0; i < m.atoms.length; i++) { copy.atoms[i].vx = m.atoms[i].vx; copy.atoms[i].vy = m.atoms[i].vy; copy.atoms[i].vz = m.atoms[i].vz; }
+      const c = centerOfMass(m.atoms);
+      const inside = [0, 1, 2].every((k) => Math.abs(c[k]) < [target.sim.box.x, target.sim.box.y, target.sim.box.z][k] - 1);
+      const pos = inside ? c : target.freeSpot(boundingRadius(copy));
+      target.sim.addMolecule(copy, { pos });
+      made.push(copy);
+    }
+    target.selection = new Set(made.map((m) => m.id));
+    target.touch();
+    if (move) {
+      this.pushUndo();
+      for (const m of src) this.sim.removeMolecule(m);
+      this.selection.clear();
+      this.measure.atoms = [];
+      this.touch();
+    }
+    target.log(`Received ${made.length} molecule${made.length > 1 ? 's' : ''} from the ${this.id} workspace.`);
+    this.log(`${move ? 'Moved' : 'Copied'} ${made.length} molecule${made.length > 1 ? 's' : ''} to the ${target.id} workspace.`);
+    this.notify();
+    return made;
+  }
+
   // ---------------------------------------------------------------- camera helpers
   frameMolecules(mols) {
     const atoms = mols.flatMap((m) => m.atoms);
@@ -712,7 +767,7 @@ export class MolLab {
     this.redoStack.length = 0;
     this.snapshotAtPlay = null;
     this.trailReset++;
-    resetIds();
+    // atom / molecule ids are never reset: they stay unique across all workspaces
   }
 
   loadStarter() {
@@ -755,7 +810,7 @@ export class MolLab {
     this.matter = { id, pendingRamp: sc.preheat ? pending : null, brownian: !!sc.trackBrownian, phase: null, started: 0 };
     if (sc.preheat && !pending) this.sim.settings.temperature = sc.temperature;
     this.scene = { kind: 'matter', id };
-    this.ctrl.set('speed', sc.speed || 1);
+    this.speed = sc.speed || 1;
     if (sc.trackBrownian && this.view.trails < 40) this.view = { ...this.view, trails: 40 };
     this.log(`States of matter — ${MATTER_BY_ID[id].name}: ${MATTER_BY_ID[id].about}`);
     if (!density && !volume) this.frameScene();
@@ -1052,7 +1107,7 @@ export class MolLab {
 
   measurementCSV() {
     const lines = [];
-    lines.push('# Nucleus Engine 4.0.0 molecular measurements — simulation units (illustrative). Lengths in angstrom; temperature in illustrative kelvin (kB = 1); pressure, energy in sim units.');
+    lines.push('# Nucleus Engine 4.0.1 molecular measurements — simulation units (illustrative). Lengths in angstrom; temperature in illustrative kelvin (kB = 1); pressure, energy in sim units.');
     lines.push('section,t_s,temperature_K,pressure_sim,ideal_pressure_sim,kinetic_energy,potential_energy,total_energy,collisions');
     const V = this.sim.volume();
     for (const h of this.sim.history) {

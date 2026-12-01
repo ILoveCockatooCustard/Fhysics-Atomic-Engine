@@ -4,12 +4,39 @@
   "launchUrl": "index.html",
   "versions": [
     {
-      "version": "4.0.0",
-      "name": "The Molecular Update",
+      "version": "4.0.1",
+      "name": "Simulation mode isolation",
       "status": "upcoming",
       "date": null,
       "tag": null,
-      "summary": "Molecular physics, chemistry and states of matter next to the nuclear sandbox. On the main branch (what the live site runs); not yet tagged as a release.",
+      "summary": "Every mode now has its own independent workspace. On the main branch (what the live site runs); not yet tagged as a release.",
+      "changelog": [
+        "Fixed: a Chemistry demonstration kept running after switching to Molecular mode and pressing Play, so experiments had to be cleared and rebuilt.",
+        "Independent workspaces for Nuclear, Molecular, Chemistry and Sandbox: each keeps its own particles, molecules, demonstrations, settings, speed, run state, event log, panel tabs and camera.",
+        "Switching modes pauses the workspace you leave; returning restores its exact state. Play only runs the current workspace, and pending reactions, scheduled decays, stellar timers, slow motion and visual effects never carry over.",
+        "Sandbox now has its own nuclear world, separate from Nuclear mode.",
+        "Clear Scene clears only the current workspace. New Workspaces panel (top bar): status of every workspace, Clear All Workspaces (with confirmation), and explicit copy / move of molecules between the Molecular, Chemistry and Sandbox workspaces.",
+        "Save files are format version 5 and store all four workspaces; versions 2–4 still load.",
+        "Automated tests: 10 suites, 326 checks, including switching between all four modes while running and while paused."
+      ],
+      "knownIssues": [
+        {
+          "title": "Ring shapes are approximate",
+          "detail": "The geometry arranger models bond lengths, bond angles and planarity of conjugated systems, but not torsion angles in general, so puckered rings such as glucose come out only roughly right."
+        },
+        {
+          "title": "Very large molecular scenes run slower than real time",
+          "detail": "Above about 1,500 atoms the molecular simulation reduces its sub-steps per frame and the status badge reports \"heavy scene (slowed)\" rather than becoming unstable."
+        }
+      ]
+    },
+    {
+      "version": "4.0.0",
+      "name": "The Molecular Update",
+      "status": "known-bugs",
+      "date": "2026-11-29",
+      "tag": "v4.0.0",
+      "summary": "Molecular physics, chemistry and states of matter next to the nuclear sandbox.",
       "changelog": [
         "Simulation modes in the top bar: Nuclear Physics, Molecular Physics, Chemistry Laboratory and a Free Sandbox showing both worlds. The nuclear and molecular models stay separate.",
         "3-D molecule builder: place atoms of any element, single / double / triple and ionic bonds, move and rotate atoms and molecules, Auto-arrange (VSEPR bond angles, covalent bond lengths), delete, duplicate, copy / paste, multi-selection, undo / redo.",
@@ -31,6 +58,12 @@
       ],
       "knownIssues": [
         {
+          "title": "Modes share one molecular world",
+          "detail": "Molecular, Chemistry and Sandbox modes share the same molecules: a Chemistry demonstration keeps running after switching to Molecular mode and pressing Play, and Sandbox shares Nuclear mode's particles.",
+          "workaround": "Clear the scene after switching modes.",
+          "fixedIn": "4.0.1"
+        },
+        {
           "title": "Ring shapes are approximate",
           "detail": "The geometry arranger models bond lengths, bond angles and planarity of conjugated systems, but not torsion angles in general, so puckered rings such as glucose come out only roughly right."
         },
@@ -43,10 +76,10 @@
     {
       "version": "3.0.1",
       "name": "Rendering patch",
-      "status": "recommended",
+      "status": "outdated",
       "date": "2026-11-29",
       "tag": "v3.0.1",
-      "summary": "Fixes the black block that could cover fusion and fission effects. The latest tagged release.",
+      "summary": "Fixes the black block that could cover fusion and fission effects. Superseded by the 4.0 releases.",
       "changelog": [
         "Fixed: a black block (sometimes the whole frame) covered fusion, fission and other shockwave effects on the Medium, High and Ultra graphics presets. The shockwave shader could output NaN where it faced the camera, and the bloom blur spread it across the screen."
       ],
