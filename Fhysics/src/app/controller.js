@@ -19,24 +19,42 @@ import { LIBRARY_BY_ID } from '../data/library.js';
 import { STAGES, SHOWCASE_INTERVAL } from '../data/stellar.js';
 import { MolLab } from '../molecular/molLab.js';
 
-export const VERSION = '4.0.1';
+export const VERSION = '4.1.0';
 /** Controller fields that make up one nuclear world (swapped as a whole between workspaces). */
 const NUC_FIELDS = ['sim', 'timeline', 'run', 'replay', 'lastReplay', 'snapshotAtPlay', 'playback', 'seed', 'selectedId', 'follow',
   'presetId', 'stellar', 'demo', 'meta', 'objectiveDone', 'seenReactions', 'track', 'viewScale'];
 /** Simulation modes. Nuclear and molecular physics are separate models; Sandbox runs both side by side. */
 export const MODES = [
   { id: 'nuclear', label: 'Nuclear', icon: '⚛', title: 'Nuclear Physics — nuclei, fusion, fission and radioactive decay' },
-  { id: 'molecular', label: 'Molecular', icon: '⌬', title: 'Molecular Physics — build molecules, launch them, states of matter and crystals' },
-  { id: 'chemistry', label: 'Chemistry', icon: '⚗', title: 'Chemistry Laboratory — predefined, balanced chemical reaction demonstrations' },
+  { id: 'chemistry', label: 'Chemistry', icon: '⚗', title: 'Chemistry Workshop — molecular physics, compound builder, reactions, interactive demonstrations, states of matter and crystallography' },
   { id: 'sandbox', label: 'Sandbox', icon: '∞', title: 'Free Sandbox — the nuclear and molecular worlds side by side (separate physics models)' },
 ];
+/** The six submodes of the Chemistry Workshop (4.1). Each has its own workspace. */
+export const CHEM_SUBMODES = [
+  { id: 'molecular', label: 'Molecular Physics', short: 'Physics', icon: '⌬', desc: 'Launch molecules at each other: collisions, energy transfer, heat bath, measurements.' },
+  { id: 'builder', label: 'Compound Builder', short: 'Builder', icon: '✎', desc: 'Build molecules atom by atom, check them, save them — or send them to Molecular Physics.' },
+  { id: 'reactions', label: 'Reaction Laboratory', short: 'Reactions', icon: '⚗', desc: 'Ten balanced reactions, step by step: bonds breaking and forming, energy and atom counts.' },
+  { id: 'demos', label: 'Interactive Demonstrations', short: 'Demos', icon: '🌿', desc: 'Photosynthesis, respiration, neutralisation, dissolving, precipitation, crystallisation, evaporation.' },
+  { id: 'matter', label: 'States of Matter', short: 'Matter', icon: '❄', desc: 'Solid, liquid and gas; melting, boiling, diffusion and Brownian motion.' },
+  { id: 'crystal', label: 'Crystallography', short: 'Crystals', icon: '◈', desc: 'Crystal lattices — cubic metals, salt, diamond, graphite — with spacing and coordination.' },
+];
+export const SUB_IDS = CHEM_SUBMODES.map((s) => s.id);
 const MODE_IDS = MODES.map((m) => m.id);
+/** Every workspace: Nuclear, the six Chemistry submodes and the Sandbox. */
+export const WS_IDS = ['nuclear', ...SUB_IDS, 'sandbox'];
+const LAB_IDS = [...SUB_IDS, 'sandbox'];
 const DEFAULT_TABS = {
   nuclear: { leftTab: 'spawn', rightTab: 'inspect' },
-  molecular: { leftTab: 'mbuild', rightTab: 'minspect' },
-  chemistry: { leftTab: 'chem', rightTab: 'chemlog' },
+  molecular: { leftTab: 'launch', rightTab: 'minspect' },
+  builder: { leftTab: 'mbuild', rightTab: 'minspect' },
+  reactions: { leftTab: 'chem', rightTab: 'stage' },
+  demos: { leftTab: 'demos', rightTab: 'stage' },
+  matter: { leftTab: 'matter', rightTab: 'measure' },
+  crystal: { leftTab: 'crystal', rightTab: 'minspect' },
   sandbox: { leftTab: 'mlib', rightTab: 'minspect' },
 };
+/** Which Chemistry submode a molecular scene belongs to (used to migrate 4.0.x session files). */
+const SCENE_HOME = { chem: 'reactions', env: 'demos', matter: 'matter', crystal: 'crystal', bench: 'builder', starter: 'molecular', empty: 'molecular' };
 const RECOVERY_KEY = 'nucleus-engine.recovery';
 const RECOVERY_MAX = 3.5e6; // characters
 const AUTOSAVE_INTERVAL = 5000; // ms
@@ -117,15 +135,16 @@ export class Controller {
     this.track = { id: null, data: [], lastT: -1 };
     this.loop = this.loop.bind(this);
     this.recordStep = (dt) => { if (this.run) this.run.recordStep(dt); };
-    // 4.0.1: one independent workspace per simulation mode (see "workspaces" below)
+    // one independent workspace per mode / Chemistry submode (see "workspaces" below)
     this.mode = 'nuclear';
+    this.sub = 'molecular'; // the Chemistry submode shown when Chemistry is selected
     this.timeline.onCapture = this.captureHook();
     const shared = MolLab.createShared();
     const ws = (id, hasNuclear, hasLab) => ({
       id, hasNuclear, lab: hasLab ? new MolLab(this, { id, shared }) : null, nuc: null,
       state: 'stopped', log: [], ui: { ...DEFAULT_TABS[id] }, camera: null, initialized: id === 'nuclear',
     });
-    this.workspaces = { nuclear: ws('nuclear', true, false), molecular: ws('molecular', false, true), chemistry: ws('chemistry', false, true), sandbox: ws('sandbox', true, true) };
+    this.workspaces = Object.fromEntries(WS_IDS.map((id) => [id, ws(id, id === 'nuclear' || id === 'sandbox', id !== 'nuclear')]));
     this.workspaces.sandbox.nuc = this.freshNuclearState();
     this.nucOwner = 'nuclear'; // whose nuclear world is currently loaded into this controller's fields
     this.recovery = null; // { savedAt, mode, text } offered after a reload
@@ -138,13 +157,15 @@ export class Controller {
   // ---------------------------------------------------------------- simulation modes
   nuclearActive() { return this.mode === 'nuclear' || this.mode === 'sandbox'; }
   molecularActive() { return this.mode !== 'nuclear'; }
-  molOnly() { return this.mode === 'molecular' || this.mode === 'chemistry'; }
+  molOnly() { return this.mode === 'chemistry'; }
 
-  // ---------------------------------------------------------------- workspaces (4.0.1)
+  // ---------------------------------------------------------------- workspaces (4.0.1, extended in 4.1)
   //
-  // Every mode owns an independent workspace:
-  //   Nuclear   → a nuclear world            Molecular → a molecular lab
-  //   Chemistry → a molecular lab            Sandbox   → its own nuclear world + its own molecular lab
+  // Every mode — and every Chemistry Workshop submode — owns an independent workspace:
+  //   Nuclear → a nuclear world
+  //   Chemistry › Molecular Physics, Compound Builder, Reaction Laboratory, Interactive Demonstrations,
+  //               States of Matter, Crystallography → one molecular lab each
+  //   Sandbox → its own nuclear world + its own molecular lab
   // A nuclear world is the set of NUC_FIELDS (simulation, timeline, replay log, pending demo decays,
   // stellar timers, selection, seed …) plus the global random-number state and particle-id counter.
   // Only the active one lives in this controller's fields; the others are stored as whole objects in
@@ -152,11 +173,22 @@ export class Controller {
   // its own run state, event log, panel tabs and camera. Only the active workspace is ever stepped,
   // so inactive ones cannot advance, react or fire scheduled events.
 
-  /** The molecular lab of the active workspace (the Molecular lab while in Nuclear mode). */
-  get mol() { const ws = this.workspaces[this.mode]; return (ws && ws.lab) || this.workspaces.molecular.lab; }
+  /** Id of the active workspace: 'nuclear', 'sandbox' or the Chemistry submode. */
+  get wsId() { return this.mode === 'chemistry' ? this.sub : this.mode; }
 
-  workspace(id = this.mode) { return this.workspaces[id]; }
-  labs() { return ['molecular', 'chemistry', 'sandbox'].map((id) => this.workspaces[id].lab); }
+  /** The molecular lab of the active workspace (Molecular Physics' lab while in Nuclear mode). */
+  get mol() { const ws = this.workspaces[this.wsId]; return (ws && ws.lab) || this.workspaces.molecular.lab; }
+
+  workspace(id = this.wsId) { return this.workspaces[id]; }
+  labs() { return LAB_IDS.map((id) => this.workspaces[id].lab); }
+  /** Human-readable name of a workspace, e.g. "Chemistry › Reaction Laboratory". */
+  workspaceLabel(id) {
+    const s = CHEM_SUBMODES.find((x) => x.id === id);
+    if (s) return `Chemistry › ${s.label}`;
+    const m = MODES.find((x) => x.id === id);
+    return m ? m.label : id;
+  }
+  workspaceIcon(id) { const s = CHEM_SUBMODES.find((x) => x.id === id) || MODES.find((x) => x.id === id); return s ? s.icon : '•'; }
 
   captureHook() { return (f) => { f.actionCount = this.run ? this.run.actions.length : 0; }; }
 
@@ -219,11 +251,11 @@ export class Controller {
     return { sim: st.sim, meta: st.meta, seed: st.seed, rngState: live ? getRngState() : st.rngState, presetId: st.presetId, selectedId: st.selectedId, camera: this.cameraOf(id) };
   }
 
-  cameraOf(id) { return id === this.mode && this.renderer ? this.renderer.cameraState() : this.workspaces[id].camera; }
+  cameraOf(id) { return id === this.wsId && this.renderer ? this.renderer.cameraState() : this.workspaces[id].camera; }
 
   /** Remember the active workspace's run state, log, tabs and camera. */
   stashActive() {
-    const ws = this.workspaces[this.mode];
+    const ws = this.workspaces[this.wsId];
     ws.state = this.state === 'playing' ? 'paused' : this.state;
     ws.log = this.log;
     ws.ui = { ...this.ui };
@@ -242,6 +274,11 @@ export class Controller {
     this.log = ws.log || [];
     this.ui = ws.ui ? { ...ws.ui } : { ...DEFAULT_TABS[mode] };
     if (!ws.initialized) this.initWorkspace(mode);
+    // each submode offers only its own tools (editing in the Compound Builder, the launcher in Molecular Physics)
+    if (ws.lab && mode !== 'sandbox') {
+      const allowed = mode === 'builder' ? ['select', 'atom', 'bond', 'erase', 'measure'] : mode === 'molecular' ? ['select', 'measure', 'aim'] : ['select', 'measure'];
+      if (!allowed.includes(ws.lab.tool)) ws.lab.tool = 'select';
+    }
     const R = this.renderer;
     if (R) {
       R.sim = this.sim;
@@ -253,75 +290,119 @@ export class Controller {
         R.setCameraState(ws.camera);
         if (ws.near) { R.camera.near = ws.near; R.camera.updateProjectionMatrix(); }
         if (ws.minDistance) R.controls.minDistance = ws.minDistance;
-      } else if (mode === 'molecular') R.frameMolecular(this.mol.sim.box, { animate: false });
-      else if (mode === 'chemistry') { R.frameMolecular(this.mol.sim.box, { animate: false }); R.frameAt([0, 0, 0], this.mol.scene.kind === 'chem' ? 10 : 14); }
-      else R.resetCamera();
+      } else if (ws.lab && mode !== 'sandbox') {
+        R.frameMolecular(ws.lab.sim.box, { animate: false });
+        if (mode === 'reactions') R.frameAt(ws.lab.chem ? ws.lab.chem.center : [0, 0, 0], 10);
+      } else R.resetCamera();
+      R.directorGoal = null;
       R.applyShadows();
     }
   }
 
   /** First visit: give the workspace its starting scene. */
-  initWorkspace(mode) {
-    const ws = this.workspaces[mode];
+  initWorkspace(id) {
+    const ws = this.workspaces[id];
     ws.initialized = true;
-    if (mode === 'molecular') ws.lab.loadStarter();
-    else if (mode === 'chemistry') ws.lab.loadChem('water');
-    else if (mode === 'sandbox') {
+    const lab = ws.lab;
+    if (id === 'molecular') lab.loadStarter();
+    else if (id === 'builder') lab.loadBench();
+    else if (id === 'reactions') lab.loadChem('water');
+    else if (id === 'demos') lab.loadEnvDemo('photosynthesis');
+    else if (id === 'matter') lab.loadMatter('melting');
+    else if (id === 'crystal') lab.loadCrystal('nacl', { cells: 2 });
+    else if (id === 'sandbox') {
       this.loadPreset('fusion');
-      ws.lab.loadStarter();
+      lab.loadStarter();
     }
     this.state = 'stopped';
   }
 
-  setMode(mode, { silent = false } = {}) {
-    if (!MODE_IDS.includes(mode) || mode === this.mode) return;
+  /** 'nuclear' | 'chemistry' (last submode) | 'sandbox' | a Chemistry submode id → workspace id (or null). */
+  resolveWs(target) {
+    if (SUB_IDS.includes(target)) return target;
+    if (target === 'chemistry') return this.sub;
+    if (target === 'nuclear' || target === 'sandbox') return target;
+    return null;
+  }
+
+  /** Switch mode or Chemistry submode. The workspace you leave is paused and kept exactly as it is. */
+  setMode(target, { silent = false } = {}) {
+    const id = this.resolveWs(target);
+    if (!id || id === this.wsId) return;
     // the old workspace stops here: nothing it scheduled can run while it is inactive
     if (this.state === 'playing' || this.replay || this.playback) this.pause();
     const audio = { sound: this.sim.settings.sound, volume: this.sim.settings.volume };
     this.stashActive();
     this.slowMo.t = 0; this.slowMo.cooldown = 0; this.timeScale = 1; this.directorT = 0;
-    if (this.renderer) this.renderer.cancelCamAnim();
-    this.mode = mode;
-    this.enterWorkspace(mode);
+    if (this.renderer) { this.renderer.cancelCamAnim(); if (this.renderer.chemFx) this.renderer.chemFx.clear(); }
+    if (SUB_IDS.includes(id)) { this.mode = 'chemistry'; this.sub = id; } else this.mode = id;
+    this.enterWorkspace(id);
     Object.assign(this.sim.settings, audio); // sound is a preference, not part of a workspace
     if (!silent) {
-      const m = MODES.find((x) => x.id === mode);
-      const ws = this.workspaces[mode];
-      this.log.unshift({ t: this.molOnly() ? this.mol.sim.time : this.sim.time, text: `Mode: ${m.title}. ${ws.state === 'paused' ? 'Workspace restored (paused) — press Play to continue.' : 'Press Play to start.'}`, type: 'info', id: Math.random() });
-      this.showToast(`${m.icon} ${m.label} workspace`);
-      if (mode !== 'nuclear' && !this.prefs.molTutorialDone && !this.noTutorial) this.tutorial = { open: true, step: 0, kind: 'mol' };
+      const ws = this.workspaces[id];
+      const sub = CHEM_SUBMODES.find((x) => x.id === id);
+      const title = sub ? `Chemistry Workshop › ${sub.label} — ${sub.desc}` : MODES.find((x) => x.id === id).title;
+      this.log.unshift({ t: this.molOnly() ? this.mol.sim.time : this.sim.time, text: `${title} ${ws.state === 'paused' ? 'Workspace restored (paused) — press Play to continue.' : 'Press Play to start.'}`, type: 'info', id: Math.random() });
+      this.showToast(`${this.workspaceIcon(id)} ${this.workspaceLabel(id)}`);
+      if (id !== 'nuclear' && !this.prefs.molTutorialDone && !this.noTutorial) this.tutorial = { open: true, step: 0, kind: 'mol' };
     }
     this.markDirty();
     this.notify();
   }
 
+  /** Switch the Chemistry Workshop submode (opens Chemistry if needed). */
+  setSub(id) { if (SUB_IDS.includes(id)) this.setMode(id); }
+
   /** One-line status of a workspace (for the Workspaces panel). */
   workspaceSummary(id) {
     const ws = this.workspaces[id];
-    const state = id === this.mode ? this.state : ws.state;
+    const active = id === this.wsId;
+    const state = active ? this.state : ws.state;
     const nucSim = !ws.hasNuclear ? null : this.nucOwner === id ? this.sim : ws.nuc && ws.nuc.sim;
     const lab = ws.lab;
+    const demo = lab && lab.demo;
     return {
-      id, active: id === this.mode, initialized: ws.initialized, state,
+      id, active, initialized: ws.initialized, state,
       particles: nucSim ? nucSim.bodies.filter((b) => !b.dead).length : null,
       nuclearTime: nucSim ? nucSim.time : null,
       molecules: lab ? lab.sim.molecules.length : null,
       atoms: lab ? lab.sim.atomCount() : null,
       molTime: lab ? lab.sim.time : null,
-      chem: lab && lab.chem ? lab.chem.reaction.title : null,
+      chem: demo ? `${demo.title}${demo.finished ? ' (complete)' : ` — ${demo.stage.title}`}` : null,
     };
   }
 
   /** Copy or move molecules from the active workspace to another molecular workspace. */
   transferMolecules(targetId, { move = false, all = false } = {}) {
-    const src = this.workspaces[this.mode].lab;
+    const src = this.workspaces[this.wsId].lab;
     const target = this.workspaces[targetId] && this.workspaces[targetId].lab;
-    if (!src || !target || target === src) { this.showToast('Molecules can only be transferred between the Molecular, Chemistry and Sandbox workspaces.', 'warn'); return []; }
+    if (!src || !target || target === src) { this.showToast('Molecules can only be transferred between the Chemistry submodes and the Sandbox.', 'warn'); return []; }
     if (!this.workspaces[targetId].initialized) { this.workspaces[targetId].initialized = true; target.loadEmpty(); }
     const made = src.transferTo(target, { move, all });
-    if (made.length) this.showToast(`${move ? 'Moved' : 'Copied'} ${made.length} molecule${made.length > 1 ? 's' : ''} to the ${targetId} workspace.`);
+    if (made.length) this.showToast(`${move ? 'Moved' : 'Copied'} ${made.length} molecule${made.length > 1 ? 's' : ''} to ${this.workspaceLabel(targetId)}.`);
     this.drainMolLogs();
     this.markDirty();
+    return made;
+  }
+
+  /**
+   * Build → launch: copy the selected molecules into Molecular Physics, switch there and get the
+   * launcher ready to fire the (first) received molecule at the nearest other molecule.
+   */
+  sendToMolecularPhysics() {
+    const src = this.workspaces[this.wsId].lab;
+    if (!src || this.wsId === 'molecular') return [];
+    if (!src.selected().length) { this.showToast('Select the molecule you built first (Select tool, or click it in the Inspect tab).'); return []; }
+    const made = this.transferMolecules('molecular');
+    if (!made.length) return made;
+    this.setMode('molecular');
+    const lab = this.mol;
+    lab.selection = new Set([made[0].id]);
+    lab.launcher = { ...lab.launcher, source: 'self', aimMode: 'mouse', targetId: null };
+    lab.aimAtNearest();
+    lab.setTool('aim');
+    this.setTab('leftTab', 'launch');
+    this.showToast(`${made[0].name} is ready to launch: aim with the mouse (or at the target) and click — or press 🚀 Launch.`);
     return made;
   }
 
@@ -338,8 +419,8 @@ export class Controller {
       lab.flags = { phases: new Set() };
     }
     for (const ws of Object.values(this.workspaces)) { ws.state = 'stopped'; ws.log = []; ws.camera = null; ws.initialized = true; ws.ui = { ...DEFAULT_TABS[ws.id] }; }
-    this.enterWorkspace(this.mode);
-    this.showToast('All four workspaces were cleared.');
+    this.enterWorkspace(this.wsId);
+    this.showToast(`All ${WS_IDS.length} workspaces were cleared.`);
     this.markDirty();
     this.notify();
   }
@@ -347,6 +428,20 @@ export class Controller {
   /** Speed slider: per workspace (the molecular modes keep their own speed). */
   speedValue() { return this.molOnly() ? this.mol.speed : this.sim.settings.speed; }
   setSpeed(v) { if (this.molOnly()) { this.mol.speed = v; this.notify(); } else this.set('speed', v); }
+
+  /**
+   * Events from a running demonstration (Reaction Laboratory / Interactive Demonstrations): particle
+   * effects, the optional sound effects and screen-reader announcements of each new stage.
+   */
+  chemEvent(ev, lab) {
+    const o = lab.demoOpts || {};
+    if (ev.type === 'stage') { const d = lab.demo; if (d) this.announce(`Stage ${ev.index + 1}: ${d.stages[ev.index].title}`); if (o.sound) this.audio.play('stage'); return; }
+    if (ev.type === 'finished') return;
+    if (ev.type === 'sound') { if (o.sound) this.audio.play(ev.sound); return; }
+    if (this.renderer && this.renderer.chemFx) this.renderer.chemFx.spawn(ev, (o.fx ?? 1) * Math.max(0.2, this.sim.settings.fxIntensity ?? 1));
+    const snd = { snap: 'snap', form: 'chime', release: 'whoosh', absorb: 'hum', bolt: 'zap', spark: 'zap', electron: 'blip', drop: 'drip', atp: 'blip', complete: 'chime', contact: 'collision' }[ev.type];
+    if (snd && o.sound) this.audio.play(snd, 0.8);
+  }
 
   /** Visual effects requested by the molecular modes (reaction flashes, collision sparks). */
   spawnMolEffect(ev) {
@@ -379,7 +474,7 @@ export class Controller {
       let text = JSON.stringify(exp);
       if (text.length > RECOVERY_MAX) { exp = { ...exp, sim: { ...exp.sim, bodies: [], history: [] } }; text = JSON.stringify(exp); }
       if (text.length > RECOVERY_MAX) return false;
-      localStorage.setItem(RECOVERY_KEY, JSON.stringify({ savedAt: new Date().toISOString(), mode: this.mode, text }));
+      localStorage.setItem(RECOVERY_KEY, JSON.stringify({ savedAt: new Date().toISOString(), mode: this.wsId, text }));
       return true;
     } catch { return false; }
   }
@@ -392,7 +487,7 @@ export class Controller {
       if (!r || typeof r.text !== 'string' || typeof r.savedAt !== 'string') return;
       const age = Date.now() - Date.parse(r.savedAt);
       if (!(age >= 0) || age > 14 * 24 * 3600 * 1000) return;
-      this.recovery = { savedAt: r.savedAt, mode: MODE_IDS.includes(r.mode) ? r.mode : 'nuclear', text: r.text };
+      this.recovery = { savedAt: r.savedAt, mode: WS_IDS.includes(r.mode) ? r.mode : r.mode === 'chemistry' ? 'reactions' : 'nuclear', text: r.text };
     } catch { /* storage unavailable or damaged */ }
   }
 
@@ -472,7 +567,7 @@ export class Controller {
     const noTutorial = params.get('tutorial') === '0' || params.has('play') || hash.startsWith('#exp=');
     this.noTutorial = noTutorial;
     const mode = params.get('mode');
-    if (mode && MODE_IDS.includes(mode) && mode !== 'nuclear') this.setMode(mode, { silent: true });
+    if (mode && this.resolveWs(mode) && mode !== 'nuclear') this.setMode(mode, { silent: true });
     if (params.get('play') === '1') this.play();
     if (hash.startsWith('#exp=')) this.loadShareToken(hash.slice(5));
     else if (params.get('recover') !== '0') this.checkRecovery();
@@ -526,6 +621,11 @@ export class Controller {
       this.recoveryDirty = true;
     }
     if (this.molecularActive()) this.drainMolLogs();
+    // automatic camera of the demonstrations (Reaction Laboratory, Interactive Demonstrations)
+    if (this.molOnly() && this.renderer) {
+      const lab = this.mol, d = lab.demo;
+      if (d && lab.demoOpts.autoCamera) this.renderer.directCamera(d.cameraAt(), Math.min(0.25, Math.max(0, rawMs) / 1000));
+    }
     const t1 = performance.now();
     this.drainEvents();
     this.sampleTrack();
@@ -1498,9 +1598,14 @@ export class Controller {
   }
 
   /**
-   * Load a session file. v5 files restore all four workspaces; v4 files restore the Nuclear workspace
-   * and put their molecular scene into the workspace of their mode; v2 / v3 files restore the Nuclear
-   * workspace only (the other workspaces are left as they are).
+   * Load a session file. v6 files restore every workspace (Nuclear, the six Chemistry submodes and
+   * the Sandbox). Older files are migrated:
+   *   v5 (4.0.1) — its Molecular and Chemistry workspaces each go to the Chemistry submode that fits
+   *                their scene (reaction → Reaction Laboratory, states of matter → States of Matter,
+   *                crystal → Crystallography, anything else → Molecular Physics; if two want the same
+   *                submode, the second goes to the next free one), the Sandbox and Nuclear as before;
+   *   v4 (4.0.0) — the Nuclear workspace, plus its one molecular scene placed the same way;
+   *   v2 / v3    — the Nuclear workspace only (the other workspaces are left as they are).
    */
   loadExperimentText(text, name = 'file') {
     let exp;
@@ -1515,8 +1620,9 @@ export class Controller {
     const audio = { sound: this.sim.settings.sound, volume: this.sim.settings.volume };
     this.stashActive();
     const W = this.workspaces;
-    const fileMode = MODE_IDS.includes(exp.mode) ? exp.mode : 'nuclear';
+    let fileWs = exp.mode === 'chemistry' && exp.version >= 6 ? (SUB_IDS.includes(exp.sub) ? exp.sub : 'molecular') : MODE_IDS.includes(exp.mode) && exp.mode !== 'chemistry' ? exp.mode : 'nuclear';
     const warn = [];
+    const info = [];
     // Nuclear workspace: the top level of every file version
     this.withNuclear('nuclear', () => this.applyNuclear(exp, name, audio));
     W.nuclear.camera = exp.camera; W.nuclear.near = null; W.nuclear.minDistance = null;
@@ -1543,30 +1649,56 @@ export class Controller {
       if (ws.lab) { ws.lab.loadEmpty(); ws.lab.chemHistory = []; }
       if (id === 'sandbox') this.withNuclear('sandbox', () => { this.loadPreset('empty'); this.meta = null; });
     };
-    if (exp.workspaces) {
-      const w = exp.workspaces;
-      const has = (x) => x && x.initialized !== false;
-      if (exp.molecular || has(w.molecular)) molWs('molecular', exp.molecular, w.molecular && w.molecular.camera); else resetWs('molecular');
-      if (has(w.chemistry)) molWs('chemistry', w.chemistry.molecular, w.chemistry.camera); else resetWs('chemistry');
-      if (has(w.sandbox)) {
-        if (w.sandbox.nuclear) {
+    const has = (x) => x && x.initialized !== false;
+    const loadSandbox = (w) => {
+      if (has(w)) {
+        if (w.nuclear) {
           try {
-            this.withNuclear('sandbox', () => this.applyNuclear(parseNuclearBlock(w.sandbox.nuclear, this.sim.limits), name, audio, true));
+            this.withNuclear('sandbox', () => this.applyNuclear(parseNuclearBlock(w.nuclear, this.sim.limits), name, audio, true));
           } catch (err) { warn.push(`The sandbox's nuclear world could not be loaded: ${err.message}`); }
         }
-        molWs('sandbox', w.sandbox.molecular, w.sandbox.camera);
+        molWs('sandbox', w.molecular, w.camera);
       } else resetWs('sandbox');
+    };
+    /** 4.0.x files: put a molecular scene into the Chemistry submode that fits it (first free one). */
+    const used = new Set();
+    const place = (scene, camera, oldName) => {
+      const kind = scene && scene.scene && typeof scene.scene.kind === 'string' ? scene.scene.kind : 'empty';
+      const order = [SCENE_HOME[kind] || 'molecular', 'molecular', 'builder', 'reactions', 'matter', 'crystal', 'demos'];
+      const id = order.find((x) => !used.has(x));
+      used.add(id);
+      molWs(id, scene, camera);
+      info.push(`${oldName} workspace of the 4.0 file → ${this.workspaceLabel(id)}.`);
+      return id;
+    };
+    const w = exp.workspaces;
+    if (w && exp.version >= 6) {
+      for (const id of SUB_IDS) {
+        const x = w[id];
+        if (has(x)) molWs(id, x.molecular || (id === 'molecular' ? exp.molecular : null), x.camera); else resetWs(id);
+      }
+      loadSandbox(w.sandbox);
+    } else if (w) {
+      // v5 (4.0.1): Molecular + Chemistry workspaces → Chemistry Workshop submodes
+      for (const id of SUB_IDS) resetWs(id);
+      let molTo = null, chemTo = null;
+      if (exp.molecular || has(w.molecular)) molTo = place(exp.molecular, w.molecular && w.molecular.camera, 'Molecular');
+      if (has(w.chemistry)) chemTo = place(w.chemistry.molecular, w.chemistry.camera, 'Chemistry');
+      loadSandbox(w.sandbox);
+      if (exp.mode === 'molecular') fileWs = molTo || 'molecular';
+      else if (exp.mode === 'chemistry') fileWs = chemTo || 'reactions';
     } else if (exp.molecular) {
       // v4: one shared molecular world, saved in the file's mode
-      const target = fileMode === 'nuclear' ? 'molecular' : fileMode;
-      molWs(target, exp.molecular, null);
+      const to = place(exp.molecular, null, exp.mode === 'chemistry' ? 'Chemistry' : 'Molecular');
+      if (exp.mode === 'molecular' || exp.mode === 'chemistry') fileWs = to;
     }
-    // open the file's mode with the loaded data
+    // open the file's mode / submode with the loaded data
     this.slowMo.t = 0; this.timeScale = 1;
-    if (this.renderer) this.renderer.cancelCamAnim();
-    this.mode = fileMode;
-    this.enterWorkspace(fileMode); // (initialises it first if the file left it empty)
+    if (this.renderer) { this.renderer.cancelCamAnim(); if (this.renderer.chemFx) this.renderer.chemFx.clear(); }
+    if (SUB_IDS.includes(fileWs)) { this.mode = 'chemistry'; this.sub = fileWs; } else this.mode = fileWs;
+    this.enterWorkspace(fileWs); // (initialises it first if the file left it empty)
     this.state = 'stopped';
+    for (const m of info) this.log.unshift({ t: 0, text: m, type: 'info', id: Math.random() });
     for (const m of warn) this.log.unshift({ t: 0, text: m, type: 'warn', id: Math.random() });
     this.showToast(`Loaded ${exp.meta && exp.meta.title ? exp.meta.title : name}.`);
     this.markDirty();

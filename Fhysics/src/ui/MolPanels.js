@@ -37,7 +37,7 @@ function FileButton({ label, accept = '.json,application/json', onFile, classNam
 }
 
 // ---------------------------------------------------------------- Builder
-export function MolBuilderPanel({ ctrl, onOpenTable }) {
+export function MolBuilderPanel({ ctrl, onOpenTable, extra = null }) {
   const lab = ctrl.mol;
   const sel = lab.selected();
   const m = lab.primary();
@@ -100,6 +100,7 @@ export function MolBuilderPanel({ ctrl, onOpenTable }) {
       </div>
       <${ValenceList} lab=${lab} mol=${m} />
     <//>`}
+    ${extra}
     ${!m && html`<${Section} title="Files">
       <div className="btn-row wrap">
         <button className="btn small" onClick=${() => lab.exportSelection()}>Export all as JSON</button>
@@ -179,9 +180,11 @@ export function LauncherPanel({ ctrl }) {
         <button className=${L.aimMode === 'target' ? 'on' : ''} onClick=${() => lab.setLauncher('aimMode', 'target')} disabled=${!target}>At target</button>
       </div>
       <div className="btn-row wrap">
-        <button className="btn small" onClick=${() => lab.setTargetFromSelection()}>Use selected molecule as target</button>
+        <button className="btn small" onClick=${() => lab.setTargetFromSelection()} disabled=${L.source === 'self'}>Use selected molecule as target</button>
+        <button className="btn small" data-aim-nearest onClick=${() => lab.aimAtNearest()}>Aim at nearest other molecule</button>
         ${target && html`<span className="muted">Target: ${target.name}</span>`}
       </div>
+      ${L.source === 'self' && html`<p className="hint">The projectile is the selected molecule itself${lab.primary() ? ` (${lab.primary().name})` : ' — select one first'}: it is moved to the launch point and fired. Molecules built in the Compound Builder arrive here with "Send to Molecular Physics".</p>`}
       <div className="btn-row">
         <button className=${`btn ${lab.tool === 'aim' ? 'on-btn' : ''}`} onClick=${() => lab.setTool(lab.tool === 'aim' ? 'select' : 'aim')}>◎ ${lab.tool === 'aim' ? 'Aiming — click in the view' : 'Aim in the view'}</button>
         <button className="btn primary" data-launch onClick=${() => lab.launch()}>🚀 Launch</button>
@@ -203,7 +206,7 @@ export function LauncherPanel({ ctrl }) {
           <span className="log-x">${c.a} ↔ ${c.b} · ${c.rel.toFixed(0)} Å/s · ΔKE ${c.dA >= 0 ? '+' : ''}${c.dA.toFixed(0)} / ${c.dB >= 0 ? '+' : ''}${c.dB.toFixed(0)}${Math.abs(c.after - c.before) > 1 ? ` · ${c.after < c.before ? `${(c.before - c.after).toFixed(0)} into rotation/vibration${c.e < 1 ? ' & heat' : ''}` : `${(c.after - c.before).toFixed(0)} from rotation/vibration`}` : ''}</span>
         </li>`)}
       </ul>
-      <p className="hint">ΔKE = change of each molecule's centre-of-mass kinetic energy (sim units, illustrative). Energy not in the centre-of-mass motion goes into rotation and bond vibration — or is lost as heat in inelastic contacts. Collisions use simplified contact physics; molecules never react here (reactions are in the Chemistry Laboratory).</p>
+      <p className="hint">ΔKE = change of each molecule's centre-of-mass kinetic energy (sim units, illustrative). Energy not in the centre-of-mass motion goes into rotation and bond vibration — or is lost as heat in inelastic contacts. Collisions use simplified contact physics; molecules never react here (reactions are in the Reaction Laboratory submode).</p>
     <//>
   </div>`;
 }
@@ -288,7 +291,9 @@ export function MolViewPanel({ ctrl }) {
   const b = lab.sim.box;
   const R = ctrl.renderer;
   const sel = lab.selected();
-  const frameSel = () => lab.frameMolecules(sel.length ? sel : lab.sim.molecules);
+  // a camera button takes over from a demonstration's automatic camera
+  const manual = (fn) => () => { if (lab.demo && lab.demoOpts.autoCamera) lab.setDemoOpt('autoCamera', false); fn(); };
+  const frameSel = manual(() => lab.frameMolecules(sel.length ? sel : lab.sim.molecules));
   return html`<div className="panel-body">
     <${Section} title="Molecular rendering">
       <div className="seg" role="group" aria-label="Rendering style">
@@ -306,11 +311,12 @@ export function MolViewPanel({ ctrl }) {
     <//>
     <${Section} title="Camera">
       <div className="btn-grid">
-        <button className="btn small" onClick=${() => R && R.frameMolecular(b)}>Fit chamber</button>
+        <button className="btn small" onClick=${manual(() => R && R.frameMolecular(b))}>Fit chamber</button>
         <button className="btn small" onClick=${frameSel}>Zoom to ${sel.length ? 'selection' : 'molecules'}</button>
-        <button className="btn small" onClick=${() => R && R.axisView('front', [0, 0, 0], Math.max(b.x, b.y) * 2.6 + 6)}>Front</button>
-        <button className="btn small" onClick=${() => R && R.axisView('top', [0, 0, 0], Math.max(b.x, b.z) * 2.6 + 6)}>Top</button>
-        <button className="btn small" onClick=${() => R && R.axisView('side', [0, 0, 0], Math.max(b.y, b.z) * 2.6 + 6)}>Side</button>
+        <button className="btn small" onClick=${manual(() => R && R.axisView('front', [0, 0, 0], Math.max(b.x, b.y) * 2.6 + 6))}>Front</button>
+        <button className="btn small" onClick=${manual(() => R && R.axisView('top', [0, 0, 0], Math.max(b.x, b.z) * 2.6 + 6))}>Top</button>
+        <button className="btn small" onClick=${manual(() => R && R.axisView('side', [0, 0, 0], Math.max(b.y, b.z) * 2.6 + 6))}>Side</button>
+        ${lab.demo && html`<button className=${`btn small ${lab.demoOpts.autoCamera ? 'on-btn' : ''}`} onClick=${() => lab.setDemoOpt('autoCamera', !lab.demoOpts.autoCamera)}>🎥 Auto camera</button>`}
       </div>
       <${Toggle} label="Auto-rotate" checked=${v.autoRotate} onChange=${(x) => lab.setView('autoRotate', x)} />
       <p className="hint">Left-drag (empty space): orbit · right-drag: pan · wheel: zoom · double-click a molecule: centre it.</p>

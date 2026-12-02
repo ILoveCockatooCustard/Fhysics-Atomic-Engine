@@ -1,4 +1,4 @@
-/* Nucleus Engine — futuristic laboratory UI */
+﻿/* Nucleus Engine — futuristic laboratory UI */
 :root {
   --bg: #02050b;
   --panel: rgba(8, 16, 30, 0.92);
@@ -526,12 +526,15 @@ input.seed { width: 104px; font-family: var(--mono); }
 .topbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; } /* at large UI scales the bar scrolls instead of clipping */
 .popover { position: fixed; top: 62px; right: 70px; }
 .chip, .fps, .tbtn, .gfx button { white-space: nowrap; }
-.transport { min-width: 0; }
-@media (max-width: 1840px) {
+/* the transport group never shrinks below its content (centred content would spill over its neighbours) */
+.transport { min-width: max-content; flex: 1 0 auto; }
+@media (max-width: 2000px) {
   .brand { min-width: 0; }
   .brand-sub { display: none; }
-  .speed { width: 130px; }
-  .chip { padding: 0 8px; font-size: 12px; }
+  .topbar { gap: 10px; }
+  .transport { gap: 6px; }
+  .speed { width: 105px; }
+  .chip { padding: 0 7px; font-size: 12px; }
   .tbtn.reset span { display: none; }
   .gfx button { padding: 6px 7px; }
   .icon-group { gap: 4px; }
@@ -672,3 +675,113 @@ input.seed { width: 104px; font-family: var(--mono); }
 .mol-label.len { color: #9ff7ff; font-weight: 500; }
 .mol-label.ang { color: #ffd97a; font-weight: 500; }
 .mol-label.measure { font-size: 12px; color: #ffd166; border-color: rgba(255,209,102,0.6); background: rgba(20,14,0,0.75); }
+
+/* ======================================================================= 4.1 Chemistry Workshop */
+/* submode selector (top of the left panel) */
+.sub-select { padding: 8px 10px 6px; border-bottom: 1px solid var(--line); flex-shrink: 0; background: linear-gradient(180deg, rgba(94,240,255,0.05), transparent); }
+.sub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.sub-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,0.02); color: var(--ink-2); font-size: 11px; font-weight: 600; transition: background 0.15s, border-color 0.15s; }
+.sub-tile:hover { background: rgba(94,240,255,0.07); border-color: var(--line-2); color: var(--ink); }
+.sub-tile.on { color: #eaffff; border-color: var(--cyan); background: linear-gradient(180deg, rgba(94,240,255,0.22), rgba(94,240,255,0.06)); box-shadow: 0 0 14px rgba(94,240,255,0.18), inset 0 -2px 0 var(--cyan); }
+.sub-icon { font-size: 17px; line-height: 1.1; }
+.sub-label { letter-spacing: 0.02em; }
+.sub-tile .ws-dot { top: 4px; right: 5px; }
+.sub-desc { margin-top: 6px; font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
+.sub-desc b { color: var(--cyan); font-weight: 600; }
+
+/* demonstration control bar (bottom of the view) */
+.demo-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 54px; display: flex; align-items: center; gap: 12px; padding: 0 12px; z-index: 4;
+  background: linear-gradient(0deg, rgba(4,10,20,0.96), rgba(6,13,25,0.88)); border-top: 1px solid var(--line-2); backdrop-filter: blur(6px); zoom: var(--ui-scale); width: calc(100% / var(--ui-scale)); }
+.db-buttons { display: flex; gap: 4px; }
+.db-buttons .tl-btn { font-size: 13px; }
+.db-buttons .tl-btn.play { width: 40px; color: var(--green); border-color: rgba(34,211,107,0.45); }
+.db-buttons .tl-btn.play.on { color: var(--yellow); border-color: rgba(255,200,61,0.5); }
+.db-main { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 5px; }
+.db-title { font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-step { font: 600 10px var(--mono); color: var(--cyan); letter-spacing: 0.08em; text-transform: uppercase; margin-right: 6px; }
+.db-slow { font: 600 9px var(--mono); color: #cdb6ff; border: 1px solid rgba(205,182,255,0.4); border-radius: 6px; padding: 0 4px; margin-left: 4px; letter-spacing: 0.05em; text-transform: uppercase; }
+.db-track { position: relative; display: flex; gap: 3px; height: 10px; cursor: pointer; }
+.db-seg { height: 100%; border-radius: 3px; background: rgba(255,255,255,0.08); }
+.db-seg.done { background: rgba(94,240,255,0.28); }
+.db-seg.cur { background: rgba(94,240,255,0.16); box-shadow: inset 0 0 0 1px rgba(94,240,255,0.5); }
+.db-fill { position: absolute; top: -2px; width: 2px; height: 14px; margin-left: -1px; background: #eaffff; box-shadow: 0 0 8px var(--cyan); border-radius: 1px; pointer-events: none; }
+.db-opts { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.db-speed, .db-fx { display: flex; flex-direction: column; font-size: 10px; color: var(--ink-3); gap: 1px; }
+.db-speed select { background: rgba(255,255,255,0.04); color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 2px 4px; font-size: 12px; }
+.db-fx input { width: 80px; accent-color: var(--cyan); }
+@media (max-width: 1500px) { .db-fx { display: none; } }
+.mol-toolbar.raised { bottom: 62px; }
+
+/* reaction / demonstration card in the view */
+.chem-card.demo { width: 350px; max-height: calc(100% - 140px); overflow-y: auto; border-color: rgba(94,240,255,0.35); }
+.cc-title { font-size: 15px; font-weight: 700; margin: 2px 0 6px; color: #eaffff; }
+.cc-stage { margin-top: 6px; color: var(--cyan); font-size: 12.5px; }
+.cc-text { margin: 4px 0 6px; color: #c5d3e4; line-height: 1.45; }
+.cc-foot { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 4px; }
+.live-eq { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; font-weight: 700; }
+.live-eq.env { color: var(--cyan); font-size: 14px; }
+.eq-chip { display: inline-flex; align-items: baseline; gap: 3px; padding: 2px 7px; border-radius: 7px; border: 1px solid var(--line-2); font-size: 13.5px; transition: all 0.25s; }
+.eq-chip b { color: var(--ink-2); font-weight: 600; }
+.eq-chip small { font: 600 9px var(--mono); color: var(--ink-3); margin-left: 2px; }
+.eq-chip.r.full { color: #ffd9a8; border-color: rgba(255,170,51,0.55); background: rgba(255,170,51,0.1); }
+.eq-chip.r.part { color: #ffd9a8; border-color: rgba(255,170,51,0.35); }
+.eq-chip.r.none { color: var(--ink-3); border-style: dashed; opacity: 0.65; }
+.eq-chip.p.full { color: #b8ffd8; border-color: rgba(34,211,107,0.6); background: rgba(34,211,107,0.12); box-shadow: 0 0 10px rgba(34,211,107,0.2); }
+.eq-chip.p.part { color: #b8ffd8; border-color: rgba(34,211,107,0.35); }
+.eq-chip.p.none { color: var(--ink-3); border-style: dashed; opacity: 0.65; }
+.eq-op { color: var(--ink-3); font-weight: 400; }
+.eq-op.arrow { color: var(--cyan); font-size: 16px; }
+.eq-list { margin: 4px 0; padding-left: 18px; font-size: 12px; color: #c5d3e4; }
+.cons-mini { display: flex; flex-wrap: wrap; gap: 4px 10px; font: 11px var(--mono); color: var(--ink-2); }
+.cons-mini b { color: var(--ink); }
+.cons-table.live td.zero { color: var(--ink-3); opacity: 0.5; }
+.readouts .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; box-shadow: 0 0 6px rgba(255,255,255,0.25); }
+
+/* explain tab */
+.stage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.stage-list li { border-radius: 8px; border: 1px solid transparent; }
+.stage-list li.cur { border-color: rgba(94,240,255,0.45); background: rgba(94,240,255,0.06); }
+.stage-btn { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 5px 6px; text-align: left; color: var(--ink-2); }
+.stage-list li.done .stage-btn { color: #9fd9b5; }
+.stage-list li.cur .stage-btn { color: #eaffff; font-weight: 600; }
+.st-n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 10px var(--mono); border: 1px solid var(--line-2); flex-shrink: 0; }
+.stage-list li.cur .st-n { background: var(--cyan); color: #00222a; border-color: var(--cyan); }
+.stage-list li.done .st-n { border-color: rgba(34,211,107,0.5); color: #7ff0ae; }
+.st-text { margin: 0 8px 8px 34px; color: #c5d3e4; font-size: 12px; line-height: 1.45; }
+.species-list { display: flex; flex-direction: column; gap: 2px; }
+.species-list .prow { grid-template-columns: 1fr auto auto; }
+.species-info { margin-top: 6px; }
+
+/* reaction laboratory & demonstrations panels */
+.rx-head { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+.rx-icon { font-size: 20px; width: 30px; text-align: center; flex-shrink: 0; }
+.rx-list { display: flex; flex-direction: column; gap: 6px; }
+.rx-item { position: relative; display: flex; gap: 8px; align-items: flex-start; padding: 8px 74px 8px 8px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,0.02); }
+.rx-item.on { border-color: rgba(94,240,255,0.5); background: rgba(94,240,255,0.06); }
+.rx-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rx-item .lib-run { position: absolute; top: 8px; right: 8px; }
+.env-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.env-card { display: flex; align-items: center; gap: 7px; text-align: left; padding: 7px 8px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,0.02); color: var(--ink); }
+.env-card:hover { border-color: var(--line-2); background: rgba(94,240,255,0.05); }
+.env-card.on { border-color: var(--cyan); background: rgba(94,240,255,0.1); }
+.env-icon { font-size: 18px; width: 22px; text-align: center; flex-shrink: 0; }
+.env-lead { margin: 0 0 4px; color: #c5d3e4; font-size: 12px; }
+.env-name { font-weight: 700; font-size: 12px; }
+.env-blurb { font-size: 10.5px; color: var(--ink-3); line-height: 1.3; }
+
+/* environment labels in the 3-D view */
+.env-label { position: absolute; left: 0; top: 0; display: none; padding: 1px 7px; border-radius: 10px; font: 600 10.5px var(--font); color: #d8f4ff; white-space: nowrap; pointer-events: none;
+  background: rgba(4,12,24,0.6); border: 1px solid rgba(94,240,255,0.25); letter-spacing: 0.02em; zoom: var(--ui-scale); }
+
+/* cinematic captions (Chemistry Workshop) */
+.cine-caption { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(7vh + 18px); width: min(760px, 80vw); text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,0.9); }
+.cine-stage { font: 600 12px var(--mono); color: var(--cyan); letter-spacing: 0.12em; text-transform: uppercase; }
+.cine-eq { font-size: 22px; font-weight: 700; margin: 4px 0; color: #eaffff; }
+.cine-text { font-size: 15px; color: #d6e4f2; line-height: 1.45; }
+.app.cinematic .cine-title { bottom: auto; top: calc(7vh + 16px); }
+
+/* workspaces panel: chemistry submodes indented; challenges of this submode first */
+.ws-list li { cursor: pointer; }
+.ws-list li:hover { background: rgba(94,240,255,0.05); }
+.ws-list li.sub { margin-left: 14px; }
+.challenges li.here { border-left: 2px solid var(--cyan); padding-left: 6px; }

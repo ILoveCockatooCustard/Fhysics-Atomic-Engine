@@ -16,18 +16,17 @@ export const TUTORIAL_STEPS = [
   { title: 'You are ready', text: 'Press ? for all keyboard shortcuts. Experiments can be saved, described with objectives and shared from the 📝 button. Have fun!' },
 ];
 
-/** Molecular-physics tutorial (shown the first time a molecular mode is opened). */
+/** Chemistry Workshop tutorial (shown the first time Chemistry or the Sandbox is opened). */
 export const MOL_TUTORIAL_STEPS = [
-  { title: 'The Molecular Update', text: 'Version 4.0 adds molecules, chemistry and states of matter next to the nuclear sandbox. This short tour shows the molecular tools.' },
-  { target: '.mode-switch', title: 'Simulation modes', text: 'Switch between Nuclear, Molecular, Chemistry and Sandbox here. Each mode has its own tools; the physics models stay separate.' },
-  { target: '[data-tab="mbuild"]', title: 'Build molecules', text: 'Open the Build tab.', done: (c) => c.ui.leftTab === 'mbuild' },
-  { target: '.mol-toolbar', title: 'Pick a tool', text: 'Choose the Atom tool (or press 2), then click empty space to place a carbon, and click it again to grow bonded atoms. Auto-arrange tidies the shape.', done: (c) => c.mol.tool === 'atom', place: 'above' },
-  { target: '[data-tab="mlib"]', title: 'Molecular library', text: 'Water, caffeine, glucose, salt and more — search and add them to the chamber.', done: (c) => c.ui.leftTab === 'mlib' },
-  { target: '[data-tab="launch"]', title: 'Launch molecules', text: 'Aim with the mouse, watch the trajectory preview, and fire molecules at each other. Collisions are counted, with their energy transfer.', done: (c) => c.ui.leftTab === 'launch' },
-  { target: '.tbtn.play', title: 'Press Play', text: 'Molecules move, vibrate and jiggle (Brownian motion from the heat bath).', done: (c) => c.state === 'playing' },
-  { target: '[data-tab="measure"]', title: 'Measure', text: 'Distances, bond angles, temperature, pressure, collision counts and energy graphs — exportable as CSV.', done: (c) => c.ui.rightTab === 'measure' },
-  { target: '[data-tab="matter"]', title: 'Matter & crystals', text: 'Melt a solid, watch diffusion and Brownian motion, or build diamond and salt crystals.' },
-  { target: '.mode-switch', title: 'Chemistry Laboratory', text: 'Switch to Chemistry to watch balanced reactions rearrange bonds while every atom is conserved.', done: (c) => c.mode === 'chemistry' },
+  { title: 'The Chemistry Workshop', text: 'Molecules, reactions, demonstrations, states of matter and crystals — next to the nuclear sandbox. This short tour shows the essentials.' },
+  { target: '.mode-switch', title: 'Three modes', text: 'Nuclear, Chemistry and Sandbox. Each keeps its own workspace; the nuclear and molecular physics models stay separate.' },
+  { target: '.sub-select', title: 'Six submodes', text: 'Chemistry has six submodes, each with only its own tools and its own workspace. Open the Compound Builder.', done: (c) => c.wsId === 'builder' },
+  { target: '.mol-toolbar', title: 'Build a molecule', text: 'With the Atom tool (2), click empty space to place a carbon, then click it again to grow bonded atoms. Auto-arrange tidies the shape.', done: (c) => c.wsId === 'builder' && c.mol.sim.atomCount() > 1, place: 'above' },
+  { target: '[data-send-launch]', title: 'Launch it', text: 'Select your molecule and press "Send to Molecular Physics & launch": it is copied there, ready to be fired at another molecule.', done: (c) => c.wsId === 'molecular' },
+  { target: '.sub-select', title: 'Reactions, step by step', text: 'Open the Reaction Laboratory: watch bonds stretch, break and form while a live table counts every atom.', done: (c) => c.wsId === 'reactions' },
+  { target: '.demo-bar', title: 'Demonstration controls', text: 'Play, restart, step through the stages (← / →), change the speed, or let the automatic camera follow the action. Cinematic mode adds captions.', place: 'above' },
+  { target: '[data-tab="stage"]', title: 'Explain', text: 'The Explain tab gives the step-by-step explanation, the balanced equation, the energy profile and the reactants and products to inspect.', done: (c) => c.ui.rightTab === 'stage' },
+  { target: '.sub-select', title: 'Interactive demonstrations', text: 'Photosynthesis, respiration, neutralisation, dissolving, precipitation, crystallisation and evaporation — each in its own environment.' },
   { title: 'Ready', text: 'Undo with Ctrl+Z, press ? for all shortcuts, and try the challenges in the Goals tab. Everything is illustrative — the help (?) explains what is real and what is simplified.' },
 ];
 

@@ -1,14 +1,65 @@
-# Nucleus Engine 4.0 — Interactive Atomic & Molecular Sandbox
+# Nucleus Engine 4.1 — Interactive Atomic & Molecular Sandbox
 
 A browser-based 3D physics sandbox built with **React**, **Three.js** (WebGL) and the Web Audio
 API, part of the Fhysics Atomic Engine project. In **Nuclear** mode you can spawn any of the 118
 elements, choose an isotope and watch fusion, fission, radioactive decay, neutron moderation and
-Coulomb repulsion happen in real time. Since 4.0 you can also build and launch **molecules**,
-watch **chemical reactions** rearrange bonds, explore **states of matter** and generate
-**crystal structures**.
+Coulomb repulsion happen in real time. The **Chemistry Workshop** lets you build and launch
+**molecules**, follow **chemical reactions** step by step, explore **interactive demonstrations**
+(photosynthesis, respiration, neutralisation and more), **states of matter** and **crystal
+structures**.
 
 There is no build step: the app is plain ES modules. React, htm and Three.js load from a CDN
 through an import map, so it runs as is on GitHub Pages or any static server.
+
+## What's new in 4.1 — the Chemistry Workshop
+
+The top bar now has three modes: **Nuclear**, **Chemistry** and **Sandbox**. Molecular Physics is
+no longer a separate mode: it is one of six Chemistry submodes, and no molecular feature was removed.
+
+| Submode | What it is for | Left-panel tabs |
+|---|---|---|
+| ⌬ **Molecular Physics** | Launch molecules at each other: collisions, energy transfer, heat bath, measurements | Launch · Library · View & physics |
+| ✎ **Compound Builder** | Build molecules atom by atom, check valence, save them, send them to Molecular Physics | Build · Library · View |
+| ⚗ **Reaction Laboratory** | The ten balanced reactions, staged and explained | Reactions · View |
+| 🌿 **Interactive Demonstrations** | Seven chemistry scenes in their own environments | Demonstrations · View |
+| ❄ **States of Matter** | Solid, liquid, gas, phase changes, diffusion, Brownian motion | Matter · View |
+| ◈ **Crystallography** | Cubic metals, salt, diamond, graphite; spacing and coordination | Crystals · View |
+
+The submode tiles sit at the top of the left panel. Each submode shows only its own tools: the Atom,
+Bond and Erase tools are in the Compound Builder, the launcher in Molecular Physics.
+
+- **Each submode is its own workspace** (4.0.1 isolation, extended to eight workspaces). Switching
+  pauses the one you leave and restores it exactly; nothing it scheduled runs while it is hidden.
+- **Build → launch:** in the Compound Builder, select your molecule and press **Send to Molecular
+  Physics & launch**. A copy arrives in Molecular Physics, selected, with the launcher set to fire
+  *the molecule itself* at the nearest other molecule. The Workspaces panel can copy or move
+  molecules between any two submodes and the Sandbox.
+- **Reaction Laboratory:** every reaction plays in seven stages — meet the reactants, collision
+  course, activation energy, bonds break, new bonds form, energy released / absorbed, products:
+  - smooth motion and tumbling, bonds that vibrate, stretch and snap, new bonds that grow
+  - glowing bonds and highlighted atoms, slow-motion stages, an automatic cinematic camera
+  - its own energy source and effects for each reaction: spark ignition (H₂ + O₂), gas burner
+    (methane), spirit lamp (ethanol), hot iron catalyst (ammonia), UV light (H₂ + Cl₂, ozone), an
+    electron hopping from Na to Cl, electrolysis electrodes with bubbles, lightning (NO), sunlight
+    (photosynthesis)
+  - a step-by-step explanation, a **live balanced equation** (which molecules are still intact and
+    which have formed), a **live atom-conservation table**, the bonds broken and formed, the energy
+    profile, and reactant / product inspection
+  - illustrative conditions: temperature, catalyst on/off, light intensity, electric current
+- **Interactive Demonstrations:** photosynthesis in a chloroplast (light splits water, O₂ bubbles
+  away, the Calvin cycle builds glucose), cellular respiration in a cell with a mitochondrion (ATP
+  count), neutralisation with a universal-indicator or phenolphthalein colour and an illustrative pH,
+  salt dissolving into hydrated ions, silver chloride precipitating and settling, crystallisation on a
+  seed crystal, and evaporation from a liquid surface (with hydrogen bonds, energy spread and
+  evaporative cooling). Each has its own controls (light, temperature, oxygen, drops of base,
+  stirring, cooling rate, heater, air flow) and is clearly labelled as a simplified representation.
+- **Demonstration controls** (bar at the bottom of the view): restart, previous / next stage
+  (<kbd>←</kbd> / <kbd>→</kbd>), play / pause, a clickable progress bar, playback speed, automatic
+  camera, cinematic mode with captions, optional sound effects and visual-effect intensity.
+- **Exact and saveable:** demonstrations use seeded randomness and fixed ticks, so stepping back,
+  jumping to a stage or saving half-way reproduces every atom position exactly.
+- **Save files** are format version 6. 4.0.0 and 4.0.1 files are migrated into the matching submodes
+  (see *Experiment files*).
 
 ## What's new in 4.0.1 — independent workspaces
 
@@ -61,7 +112,7 @@ nothing.
 | **Rendering reliability**: a sanitize pass removes NaN / Infinity before the bloom chain, every value uploaded by the molecular renderer is checked, and the 3.0.1 shader clamp stays. Tested on all four graphics presets | — |
 | **Save format v4** stores the mode and the molecular scene; version 2 and 3 files still load (in Nuclear mode) | 💾 button |
 | **Version Status page** ([versions.html](versions.html)) with a button in the top bar | tag icon |
-| **Automated tests**: 9 suites, 287 checks (4.0.1: 10 suites, 326 checks) | `python tests/run_tests.py` |
+| **Automated tests**: 9 suites, 287 checks (4.0.1: 10 suites, 326 checks; 4.1: 11 suites, 392 checks) | `python tests/run_tests.py` |
 
 ## What's new in 3.0
 
@@ -137,7 +188,7 @@ npx serve .
 
 ```bash
 pip install websockets
-python tests/run_tests.py            # all suites (~4 minutes)
+python tests/run_tests.py            # all suites (~6 minutes)
 python tests/run_tests.py quantum    # only suites whose file name contains "quantum"
 ```
 
@@ -160,7 +211,8 @@ The runner works like this:
 | `06_v3_features` | Microscope; auto-framing; visual size leaves physics unchanged; labels; cloud-chamber tracks (α yes, γ no); screenshots (alpha, 2×); all six stellar stages; objectives; share links; v2 file compatibility; tutorial; accessibility; MSAA and shadows |
 | `07_smoke` | 7 presets × 4 graphics levels with all overlays; every tab renders; version number; version status page |
 | `08_molecular` | Molecular construction (place, grow, bond, cycle bond order, ionic transfer, erase, split, duplicate, copy / paste, rotate, undo / redo); library formulas, bond lengths and VSEPR angles (H₂O, CH₄, NH₃, CO₂, O₃), flat benzene and caffeine; JSON round-trip and hostile files; collection storage; bond and angle constraints under thermal motion; NaN repair, speed caps and atom limits; elastic and inelastic collisions with momentum conservation; launcher; save / load v4, v3 compatibility, hostile molecular sections, recovery; every chemistry demo balanced and conserving atoms; crystal coordination numbers; states of matter (solid, gas, thermostat, diffusion, density, volume); distance / angle tools and CSV |
-| `10_workspaces` | The reported 4.0.0 bug (a running Chemistry demo must not continue in Molecular mode); separate nuclear worlds for Nuclear and Sandbox; a pending decay does not fire in an inactive workspace; all 12 mode switches while running and while paused, checking that only the active workspace advances; per-workspace settings and speed; Clear Scene; copy / move transfer; v5 save / load of every workspace; v4 and v3 files; Clear All with confirmation; the renderer shows only the active workspace |
+| `11_chemistry_workshop` | Three modes and six submodes with their own labs and tabs; a running reaction never continues in another submode; 60 submode switches (running and paused) where only the active submode advances; build → send → launch the molecule itself; copying (not moving) demonstration molecules; all 10 reactions through 7 stages with constant live atom totals and a complete live equation; seek / restart / previous / next reproduce continuous play exactly; light, catalyst and NaCl charge checks; all 7 interactive demonstrations to the end with every atom accounted for and their scientific outcomes (glucose + 6 O₂, 6 CO₂ + 12 H₂O and 30 ATP, pH 7 at the end point, full dissolution, AgCl solid, crystal growth, evaporative cooling); replayed manual drops; every control of the demonstration bar and Explain tab; cinematic captions; finite glow / particle buffers; v6 save / load of demonstrations half-way; hostile demonstration states; migration of v5 and v4 files into the matching submodes; recovery |
+| `10_workspaces` | The reported 4.0.0 bug (a running reaction demo must not continue in Molecular Physics); separate nuclear worlds for Nuclear and Sandbox; a pending decay does not fire in an inactive workspace; all 12 mode switches while running and while paused, checking that only the active workspace advances; per-workspace settings and speed; Clear Scene; copy / move transfer; v5 save / load of every workspace; v4 and v3 files; Clear All with confirmation; the renderer shows only the active workspace |
 | `09_molecular_ui_render` | 4 graphics presets × 4 scenes × 3 view styles render finite HDR values and a visible image; an injected NaN shader cannot black out the frame (sanitize pass); the 3.0.1 shader clamp is present; every molecular / chemistry tab and button; Sandbox layout; keyboard shortcuts; pointer tools (place, grow, select, aim, launch) |
 
 ## Version status page
@@ -277,8 +329,8 @@ unchanged continuation repeats the original exactly.
 
 ### Experiment files and sharing
 
-**Save** writes a `.json` file (format `nucleus-engine-experiment`, version 5). The top level is
-the Nuclear workspace (the same layout as older files), plus the other three workspaces. It contains:
+**Save** writes a `.json` file (format `nucleus-engine-experiment`, version 6). The top level is
+the Nuclear workspace (the same layout as older files), plus every other workspace. It contains:
 
 - every particle's state, with exact values
 - all settings
@@ -289,14 +341,22 @@ the Nuclear workspace (the same layout as older files), plus the other three wor
 - the experiment's title, author, description and objectives
 - the simulation mode and each molecular workspace's scene: molecules with positions and
   velocities, chamber size, molecular settings, speed, view options and the chemical reaction history
-- (version 5) a `workspaces` section: the Chemistry scene, the Sandbox's own nuclear world and
-  molecular scene, and each workspace's camera
+- a `workspaces` section: one entry per Chemistry submode (`molecular`, `builder`, `reactions`,
+  `demos`, `matter`, `crystal`) with its scene and camera, and the Sandbox's own nuclear world and
+  molecular scene; `mode` and `sub` say which one was open
+- (version 6) a running demonstration's state — which one, its seed, options, recorded inputs and
+  time — so it is rebuilt exactly where it was
 
 **Older files still load:**
 
 - **Versions 2 and 3** restore the Nuclear workspace and leave the others as they are.
-- **Version 4** files also restore their molecular scene, into the workspace of the mode they
-  were saved in.
+- **Version 4** (4.0.0) files also restore their molecular scene, into the Chemistry submode that
+  fits it: a reaction → Reaction Laboratory, states of matter → States of Matter, a crystal →
+  Crystallography, anything else → Molecular Physics.
+- **Version 5** (4.0.1) files: the Molecular and the Chemistry workspace are placed the same way; if
+  both want the same submode, the second goes to the next free one, so nothing is lost. The event
+  log says where each went. A 4.0.1 reaction scene comes back as its molecules (4.0.1 did not save
+  the demonstration's progress).
 
 **Molecule files** (format `nucleus-engine-molecules`, version 1) hold one or more molecules:
 name, atoms (element symbol, position in Å, optional charge) and bonds (`[i, j, 1|2|3|"ionic"]`).
@@ -340,14 +400,19 @@ src/molecular/        4.0 molecular modes (independent of the nuclear physics)
   molecule.js         molecule model, geometry arranger, valence checks, JSON import / export
   molSim.js           molecular physics engine (integrator, bonds, contacts, collisions, heat bath)
   molLab.js           molecular laboratory: editor, undo, clipboard, scenes, launcher, instruments
-  chemDemo.js         plays one predefined chemical reaction
+  choreo.js           4.1 demonstration engine: seeded fixed-tick stages, seek, templates, rigid bodies
+  chemDemo.js         Reaction Laboratory: one predefined reaction in seven stages
+  envDemos.js         Interactive Demonstrations (photosynthesis … evaporation)
   crystals.js         crystal structure generator
   matter.js           states-of-matter scenes and phase readout
 src/data/molecules.js       molecular library (data file)
-src/data/chemReactions.js   chemical reaction demonstrations (data file)
+src/data/chemReactions.js   chemical reaction demonstrations and their visual identity (data file)
 src/data/molChallenges.js   experiment challenges
-src/render/molRenderer.js   molecular rendering and pointer tools
+src/render/molRenderer.js   molecular rendering (incl. glowing bonds / atoms) and pointer tools
+src/render/chemFx.js        demonstration particle effects (energy, photons, electrons, bubbles …)
+src/render/chemEnv.js       demonstration environments (chloroplast, cell, beaker, burner …)
 src/ui/MolPanels.js, MolInspector.js, MolOverlays.js   molecular UI
+src/ui/ChemWorkshop.js      submode selector, demonstration bar, Reaction / Demonstrations panels, Explain tab
 styles.css            UI styling (dark cyan lab theme, UI scaling, high contrast, reduced motion)
 serve.py              tiny static server
 tests/

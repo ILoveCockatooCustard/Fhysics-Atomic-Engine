@@ -1,36 +1,43 @@
-// 4.0.1 regression: independent simulation workspaces. A Chemistry demonstration must never continue
-// in Molecular mode; inactive workspaces never advance or react; switching pauses; returning restores
-// the exact state; Clear Scene / Clear All / transfer / save & load respect workspace boundaries.
+// 4.0.1 regression (updated for the 4.1 Chemistry Workshop): independent simulation workspaces. A
+// Reaction Laboratory demonstration must never continue in Molecular Physics; inactive workspaces never
+// advance or react; switching pauses; returning restores the exact state; Clear Scene / Clear All /
+// transfer / save & load respect workspace boundaries. (4.0.1's "Molecular" workspace is now
+// Chemistry › Molecular Physics and its "Chemistry" workspace is Chemistry › Reaction Laboratory.)
 async (T, n) => {
   const frames = async (k = 2) => { for (let i = 0; i < k; i++) await new Promise((r) => requestAnimationFrame(r)); };
   const W = n.workspaces;
-  const times = () => Object.fromEntries(['nuclear', 'molecular', 'chemistry', 'sandbox'].map((id) => {
+  const ids = ['nuclear', 'molecular', 'reactions', 'sandbox'];
+  const times = () => Object.fromEntries(ids.map((id) => {
     const s = n.workspaceSummary(id);
-    return [id, `${s.nuclearTime ?? '-'}|${s.molTime ?? '-'}`];
+    const d = W[id].lab && W[id].lab.demo;
+    return [id, `${s.nuclearTime ?? '-'}|${s.molTime ?? '-'}|${d ? d.T : '-'}`];
   }));
 
   // ---------------------------------------------------------------- the reported bug
-  n.setMode('chemistry');
+  n.setMode('reactions');
   const chem = n.mol;
-  T.ok('Chemistry opens with a reaction demonstration', !!chem.chem);
+  T.ok('the Reaction Laboratory opens with a reaction demonstration', !!chem.chem);
+  chem.seekDemo(chem.chem.st.break + 0.3); // half-way through the bond rearrangement
   n.play();
-  await T.until(() => chem.chem.phase === 'transition', 8000);
-  T.eq('chemistry demo is running (bonds rearranging)', chem.chem.phase, 'transition');
-  const c0 = { t: chem.sim.time, phase: chem.chem.phase, k: chem.chem.t, hist: chem.chemHistory.length };
-  n.setMode('molecular'); // switched while the chemistry demo is running
+  await T.until(() => chem.chem.T > chem.chem.st.break + 0.4, 6000);
+  T.eq('reaction demo is running (bonds rearranging)', chem.chem.phase, 'transition');
+  const c0 = { t: chem.sim.time, phase: chem.chem.phase, k: chem.chem.T, hist: chem.chemHistory.length };
+  n.setMode('molecular'); // switched while the reaction demo is running
   const mol = n.mol;
-  T.ok('switching pauses the Chemistry workspace', W.chemistry.state === 'paused');
-  T.ok('Molecular mode has its own lab with no chemistry demonstration', mol !== chem && mol.chem === null && mol.sim !== chem.sim);
-  T.ok('Molecular mode does not start running by itself', n.state !== 'playing');
+  T.ok('switching pauses the Reaction Laboratory workspace', W.reactions.state === 'paused');
+  T.ok('Molecular Physics has its own lab with no reaction demonstration', mol !== chem && mol.chem === null && mol.sim !== chem.sim);
+  T.ok('Molecular Physics does not start running by itself', n.state !== 'playing');
   n.play();
   const ran = await T.until(() => mol.sim.time > 0.6, 8000);
-  T.ok('Play runs the Molecular workspace', ran, mol.sim.time);
-  T.ok('the Chemistry demonstration did not continue inside Molecular mode', chem.sim.time === c0.t && chem.chem.phase === c0.phase && chem.chem.t === c0.k && chem.chemHistory.length === c0.hist);
-  T.ok('no reaction-demo (kinematic) atoms ever appear in the Molecular workspace', mol.sim.atoms.every((a) => !a.kin) && !mol.chemHistory.length);
-  n.setMode('chemistry');
-  T.ok('returning restores the Chemistry workspace exactly (paused mid-reaction)', n.state === 'paused' && chem.sim.time === c0.t && chem.chem.phase === 'transition' && n.mol === chem);
+  T.ok('Play runs the Molecular Physics workspace', ran, mol.sim.time);
+  T.ok('the reaction demonstration did not continue inside Molecular Physics', chem.sim.time === c0.t && chem.chem.phase === c0.phase && chem.chem.T === c0.k && chem.chemHistory.length === c0.hist);
+  T.ok('no reaction-demo (kinematic) atoms ever appear in the Molecular Physics workspace', mol.sim.atoms.every((a) => !a.kin) && !mol.chemHistory.length);
+  n.setMode('reactions');
+  T.ok('returning restores the Reaction Laboratory exactly (paused mid-reaction)', n.state === 'paused' && chem.sim.time === c0.t && chem.chem.phase === 'transition' && chem.chem.T === c0.k && n.mol === chem);
   n.play();
-  T.ok('pressing Play continues the demonstration to its products', await T.until(() => chem.chem.phase === 'done', 8000));
+  T.ok('pressing Play continues the demonstration', await T.until(() => chem.chem.T > c0.k + 0.1, 6000));
+  chem.seekDemo(chem.chem.duration - 0.4);
+  T.ok('…to its products', await T.until(() => chem.chem.phase === 'done', 8000));
   n.pause();
 
   // ---------------------------------------------------------------- nuclear ↔ sandbox: separate nuclear worlds
@@ -70,11 +77,10 @@ async (T, n) => {
   n.pause();
 
   // ---------------------------------------------------------------- all 12 transitions, running and paused
-  const modes = ['nuclear', 'molecular', 'chemistry', 'sandbox'];
   const leaks = [];
   for (const running of [true, false]) {
-    for (const from of modes) {
-      for (const to of modes) {
+    for (const from of ids) {
+      for (const to of ids) {
         if (to === from) continue;
         n.setMode(from);
         if (running) { n.play(); await frames(3); } else n.pause();
@@ -85,9 +91,9 @@ async (T, n) => {
         await frames(6);
         n.pause();
         const after = times();
-        for (const id of modes) if (id !== to && before[id] !== after[id]) leaks.push(`${id} advanced while ${to} was active (${before[id]} → ${after[id]})`);
+        for (const id of ids) if (id !== to && before[id] !== after[id]) leaks.push(`${id} advanced while ${to} was active (${before[id]} → ${after[id]})`);
         if (before[to] === after[to]) leaks.push(`${to} did not run when active`);
-        if (Object.values(W).filter((w) => w !== W[n.mode] && w.state === 'playing').length) leaks.push('an inactive workspace is marked playing');
+        if (Object.values(W).filter((w) => w !== W[n.wsId] && w.state === 'playing').length) leaks.push('an inactive workspace is marked playing');
       }
     }
   }
@@ -97,7 +103,7 @@ async (T, n) => {
   n.setMode('molecular');
   mol.setSetting('temperature', 520);
   n.setSpeed(3);
-  n.setMode('chemistry');
+  n.setMode('reactions');
   T.ok('settings and speed are remembered per workspace', chem.sim.settings.temperature !== 520 && n.speedValue() !== 3);
   n.setMode('molecular');
   T.ok('…and restored when returning', mol.sim.settings.temperature === 520 && n.speedValue() === 3);
@@ -112,7 +118,7 @@ async (T, n) => {
   const caf = mol.addLibrary('caffeine');
   mol.select(caf.id);
   const chemBefore = chem.sim.molecules.length;
-  const copied = n.transferMolecules('chemistry');
+  const copied = n.transferMolecules('reactions');
   T.ok('copy selected molecules to another workspace', copied.length === 1 && chem.sim.molecules.length === chemBefore + 1 && mol.sim.molecules.length === 1
     && chem.formulaPlain(copied[0]) === 'C8H10N4O2' && copied[0].atoms.every((a) => !mol.sim.atoms.includes(a)));
   mol.select(caf.id);
@@ -126,34 +132,36 @@ async (T, n) => {
   n.loadPreset('decay');
   const nucBodies = n.sim.bodies.filter((b) => !b.dead).length;
   n.setMode('molecular'); mol.clearScene(); mol.addLibrary('h2o'); mol.addLibrary('co2');
-  n.setMode('chemistry'); chem.loadChem('methane'); for (let i = 0; i < 40; i++) chem.step(1 / 60);
-  const chemT = chem.sim.time;
+  n.setMode('reactions'); chem.loadChem('methane'); for (let i = 0; i < 40; i++) chem.step(1 / 60);
+  const chemT = chem.sim.time, demoT = chem.chem.T;
   n.setMode('sandbox'); n.loadPreset('collisions'); const sbBodies = n.sim.bodies.filter((b) => !b.dead).length; W.sandbox.lab.clearScene(); W.sandbox.lab.addLibrary('nh3');
   n.setMode('molecular');
   const text = n.experimentJSON(false);
   const file = JSON.parse(text);
-  T.ok('session file (v5) contains all four workspaces', file.version === 5 && file.workspaces.chemistry.molecular && file.workspaces.sandbox.nuclear && file.workspaces.sandbox.molecular && file.molecular);
+  T.ok('session file (v6) contains every workspace', file.version === 6 && file.workspaces.reactions.molecular && file.workspaces.sandbox.nuclear && file.workspaces.sandbox.molecular && file.molecular
+    && ['builder', 'demos', 'matter', 'crystal'].every((k) => k in file.workspaces));
   n.clearAllWorkspaces();
-  T.ok('Clear All empties every workspace', ['molecular', 'chemistry', 'sandbox'].every((id) => n.workspaceSummary(id).molecules === 0) && ['nuclear', 'sandbox'].every((id) => n.workspaceSummary(id).particles === 0));
+  T.ok('Clear All empties every workspace', ['molecular', 'reactions', 'sandbox'].every((id) => n.workspaceSummary(id).molecules === 0) && ['nuclear', 'sandbox'].every((id) => n.workspaceSummary(id).particles === 0));
   T.ok('session file loads', n.loadExperimentText(text, 'session'));
   const s = (id) => n.workspaceSummary(id);
-  T.ok('loading restores every workspace and the mode', n.mode === 'molecular' && s('nuclear').particles === nucBodies && s('molecular').molecules === 2
-    && W.chemistry.lab.scene.kind === 'chem' && Math.abs(W.chemistry.lab.sim.time - chemT) < 1e-9 && s('sandbox').particles === sbBodies && s('sandbox').molecules === 1,
-    JSON.stringify([s('nuclear'), s('molecular'), s('chemistry'), s('sandbox')]));
+  T.ok('loading restores every workspace and the mode', n.wsId === 'molecular' && s('nuclear').particles === nucBodies && s('molecular').molecules === 2
+    && W.reactions.lab.scene.kind === 'chem' && Math.abs(W.reactions.lab.sim.time - chemT) < 1e-9 && W.reactions.lab.chem && Math.abs(W.reactions.lab.chem.T - demoT) < 1e-9
+    && s('sandbox').particles === sbBodies && s('sandbox').molecules === 1,
+  JSON.stringify([s('nuclear'), s('molecular'), s('reactions'), s('sandbox')]));
   n.setMode('sandbox');
   T.ok('the loaded Sandbox has its own nuclear world', n.sim.bodies.filter((b) => !b.dead).length === sbBodies && n.renderer.sim === n.sim);
-  // v4 file (one shared molecular world, saved in Chemistry mode) goes into the Chemistry workspace
+  // v4 file (one shared molecular world, saved in Chemistry mode) goes into the matching Chemistry submode
   const v4 = { ...file, version: 4, mode: 'chemistry', molecular: file.molecular };
-  delete v4.workspaces;
+  delete v4.workspaces; delete v4.sub;
   n.setMode('nuclear');
-  T.ok('a v4 file still loads; its molecules go to the workspace of its mode', n.loadExperimentText(JSON.stringify(v4), 'v4') && n.mode === 'chemistry' && n.mol.sim.molecules.length === 2);
-  const v3 = { ...file, version: 3 }; delete v3.mode; delete v3.molecular; delete v3.workspaces;
+  T.ok('a v4 file still loads; its molecules go to the Chemistry submode that fits its scene', n.loadExperimentText(JSON.stringify(v4), 'v4') && n.mode === 'chemistry' && n.wsId === 'molecular' && n.mol.sim.molecules.length === 2);
+  const v3 = { ...file, version: 3 }; delete v3.mode; delete v3.molecular; delete v3.workspaces; delete v3.sub;
   T.ok('a v3 file still loads into the Nuclear workspace', n.loadExperimentText(JSON.stringify(v3), 'v3') && n.mode === 'nuclear' && n.sim.bodies.filter((b) => !b.dead).length === nucBodies);
 
   // ---------------------------------------------------------------- Workspaces panel: confirmation before Clear All
   document.querySelector('[data-workspaces]').click();
   await frames(2);
-  T.ok('Workspaces panel lists all four workspaces', document.querySelectorAll('.ws-list [data-ws]').length === 4);
+  T.ok('Workspaces panel lists all eight workspaces', document.querySelectorAll('.ws-list [data-ws]').length === 8);
   document.querySelector('[data-clear-all]').click();
   await frames(1);
   T.ok('Clear All asks for confirmation', !!document.querySelector('[data-confirm-clear]'));
@@ -164,11 +172,13 @@ async (T, n) => {
   await frames(1);
   document.querySelector('[data-confirm-clear]').click();
   await frames(1);
-  T.ok('confirming clears all workspaces', ['molecular', 'chemistry', 'sandbox'].every((id) => n.workspaceSummary(id).molecules === 0) && n.workspaceSummary('nuclear').particles === 0);
+  T.ok('confirming clears all workspaces', ['molecular', 'reactions', 'builder', 'demos', 'matter', 'crystal', 'sandbox'].every((id) => n.workspaceSummary(id).molecules === 0) && n.workspaceSummary('nuclear').particles === 0);
+  document.querySelector('[data-workspaces]').click(); // close the panel
+  await frames(1);
 
   // ---------------------------------------------------------------- the renderer always shows the active workspace
   const shown = [];
-  for (const m of modes) {
+  for (const m of ids) {
     n.setMode(m);
     if (m !== 'nuclear') n.mol.addLibrary('h2o');
     await frames(2);

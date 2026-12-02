@@ -1,4 +1,4 @@
-// v4 rendering reliability and molecular UI: every graphics preset × view style renders finite HDR
+﻿// v4 rendering reliability and molecular UI: every graphics preset × view style renders finite HDR
 // values and a non-black image; the sanitize pass stops NaN from reaching bloom; the 3.0.1 shader
 // clamp is still in place; every molecular tab and button works; keyboard and pointer tools.
 async (T, n) => {
@@ -49,7 +49,7 @@ async (T, n) => {
     n.setGraphics(g);
     for (const scene of ['starter', 'chem', 'crystal', 'matter']) {
       if (scene === 'starter') lab.loadStarter();
-      else if (scene === 'chem') { lab.loadChem('methane'); for (let i = 0; i < 200 && lab.chem.phase !== 'transition'; i++) lab.step(1 / 60); lab.step(0.9); }
+      else if (scene === 'chem') { lab.loadChem('methane'); for (let i = 0; i < 400 && lab.chem.phase !== 'transition'; i++) lab.step(1 / 60); lab.step(0.9); }
       else if (scene === 'crystal') lab.loadCrystal('nacl', { cells: 2 });
       else lab.loadMatter('brownian');
       for (const v of styles) {
@@ -97,18 +97,23 @@ async (T, n) => {
   T.ok('sanitize pass sits before bloom in the composer', (() => { const p = R.dynamic.composer.passes; const i = p.indexOf(R.dynamic.sanitize), j = p.indexOf(R.dynamic.bloom); return i > 0 && i < j; })());
   n.setGraphics('medium');
 
-  // ---------------------------------------------------------------- mode switch through the UI
-  for (const m of ['chemistry', 'sandbox', 'nuclear', 'molecular']) {
+  // ---------------------------------------------------------------- mode switch through the UI (4.1: three modes + Chemistry submodes)
+  for (const m of ['chemistry', 'sandbox', 'nuclear']) {
     document.querySelector(`[data-mode="${m}"]`).click();
     await frames(1);
     if (n.mode !== m) T.ok(`mode button ${m}`, false);
   }
-  T.ok('mode buttons switch between all four modes', n.mode === 'molecular' && document.querySelector('[data-mode="molecular"]').getAttribute('aria-checked') === 'true');
-  T.ok('molecular toolbar is shown in Molecular mode', !!document.querySelector('.mol-toolbar'));
-  T.ok('nuclear timeline is hidden in Molecular mode', !document.querySelector('.timeline'));
+  document.querySelector('[data-mode="chemistry"]').click();
+  await frames(1);
+  document.querySelector('[data-sub="molecular"]').click();
+  await frames(1);
+  T.ok('mode buttons switch between the three modes; the Molecular Physics tile opens that submode', n.mode === 'chemistry' && n.wsId === 'molecular'
+    && document.querySelector('[data-mode="chemistry"]').getAttribute('aria-checked') === 'true' && document.querySelector('[data-sub="molecular"]').getAttribute('aria-checked') === 'true');
+  T.ok('molecular toolbar is shown in Molecular Physics', !!document.querySelector('.mol-toolbar'));
+  T.ok('nuclear timeline is hidden in the Chemistry Workshop', !document.querySelector('.timeline'));
 
-  // ---------------------------------------------------------------- every tab and every button of the molecular panels
-  const skip = (b) => b.disabled || /Export|Import|Any element/.test(b.textContent) || b.closest('.tabs') || b.hasAttribute('data-csv');
+  // ---------------------------------------------------------------- every tab and every button of every Chemistry submode
+  const skip = (b) => b.disabled || /Export|Import|Any element/.test(b.textContent) || b.closest('.tabs') || b.hasAttribute('data-csv') || b.hasAttribute('data-nav') || b.hasAttribute('data-send-launch');
   const clickAll = async (side, tabs) => {
     let clicked = 0;
     for (const t of tabs) {
@@ -130,17 +135,39 @@ async (T, n) => {
     }
     return clicked;
   };
-  n.pause();
-  const molClicks = await clickAll('left', ['mbuild', 'mlib', 'launch', 'matter', 'crystal', 'mview']);
-  n.pause();
-  const rightClicks = await clickAll('right', ['minspect', 'measure', 'goals', 'mlog']);
-  n.setMode('chemistry');
-  await frames(1);
-  const chemClicks = await clickAll('left', ['chem', 'mlib', 'mbuild', 'mview']);
-  const chemRight = await clickAll('right', ['chemlog', 'minspect', 'measure', 'goals', 'mlog']);
-  n.pause();
-  T.ok('every button in the molecular and chemistry panels can be used without errors', molClicks > 60 && chemClicks > 20 && rightClicks > 3 && chemRight > 3,
-    `${molClicks} + ${rightClicks} + ${chemClicks} + ${chemRight} buttons clicked`);
+  const plan = {
+    molecular: [['launch', 'mlib', 'mview'], ['minspect', 'measure', 'goals', 'mlog']],
+    builder: [['mbuild', 'mlib', 'mview'], ['minspect', 'measure', 'goals', 'mlog']],
+    reactions: [['chem', 'mview'], ['stage', 'chemlog', 'minspect', 'goals', 'mlog']],
+    demos: [['demos', 'mview'], ['stage', 'minspect', 'goals', 'mlog']],
+    matter: [['matter', 'mview'], ['measure', 'minspect', 'goals', 'mlog']],
+    crystal: [['crystal', 'mview'], ['minspect', 'measure', 'goals', 'mlog']],
+  };
+  const counts = {};
+  let leftClicks = 0, rightClicks = 0;
+  for (const [sub, [left, right]] of Object.entries(plan)) {
+    document.querySelector(`[data-sub="${sub}"]`).click();
+    await frames(1);
+    if (n.wsId !== sub) { T.ok(`submode tile ${sub}`, false); continue; }
+    n.pause();
+    const l = await clickAll('left', left);
+    n.pause();
+    const r = await clickAll('right', right);
+    n.pause();
+    counts[sub] = `${l}+${r}`;
+    leftClicks += l; rightClicks += r;
+    if (n.wsId !== sub) T.ok(`buttons of ${sub} keep you in ${sub}`, false, n.wsId);
+  }
+  T.ok('every button in every Chemistry Workshop submode can be used without errors', leftClicks > 120 && rightClicks > 20 && Object.keys(counts).length === 6,
+    JSON.stringify(counts));
+  // only the relevant tools: editing in the Builder, the launcher in Molecular Physics
+  n.setMode('builder'); await frames(1);
+  const bTools = [...document.querySelectorAll('.mol-toolbar [data-tool]')].map((b) => b.dataset.tool).join();
+  n.setMode('molecular'); await frames(1);
+  const mTools = [...document.querySelectorAll('.mol-toolbar [data-tool]')].map((b) => b.dataset.tool).join();
+  n.setMode('reactions'); await frames(1);
+  const rTools = [...document.querySelectorAll('.mol-toolbar [data-tool]')].map((b) => b.dataset.tool).join();
+  T.ok('each submode shows only its own tools', bTools === 'select,atom,bond,erase,measure' && mTools === 'select,measure,aim' && rTools === 'select,measure', `${bTools} | ${mTools} | ${rTools}`);
   n.setMode('sandbox');
   await frames(1);
   for (const t of ['spawn', 'mlib', 'mbuild', 'launch', 'mview', 'env']) {
@@ -155,39 +182,47 @@ async (T, n) => {
   }
   T.ok('Sandbox mode shows both the nuclear timeline and the molecular toolbar', !!document.querySelector('.timeline') && !!document.querySelector('.mol-toolbar'));
 
-  // ---------------------------------------------------------------- keyboard and pointer tools
-  n.setMode('molecular');
-  lab.loadEmpty();
+  // ---------------------------------------------------------------- keyboard and pointer tools (editing: Compound Builder)
+  n.setMode('builder');
+  const bl = n.mol;
+  bl.loadEmpty();
   await frames(2);
   const key = (k, o = {}) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
+  key('1');
   key('2');
-  T.eq('key 2 selects the Atom tool', lab.tool, 'atom');
-  lab.setElement(6);
+  T.eq('key 2 selects the Atom tool', bl.tool, 'atom');
+  bl.setElement(6);
   const canvas = R.renderer.domElement;
   const rect = canvas.getBoundingClientRect();
   const at = (fx, fy) => ({ clientX: rect.left + rect.width * fx, clientY: rect.top + rect.height * fy, button: 0, buttons: 1, pointerId: 1, bubbles: true });
   const click = (fx, fy) => { canvas.dispatchEvent(new PointerEvent('pointerdown', at(fx, fy))); canvas.dispatchEvent(new PointerEvent('pointerup', { ...at(fx, fy), buttons: 0 })); };
-  R.cancelCamAnim(); R.frameMolecular(lab.sim.box, { animate: false });
+  R.cancelCamAnim(); R.frameMolecular(bl.sim.box, { animate: false });
   await frames(1);
   click(0.5, 0.5);
-  T.eq('Atom tool: clicking empty space places an atom', lab.sim.atomCount(), 1);
-  lab.setElement(1);
+  T.eq('Atom tool: clicking empty space places an atom', bl.sim.atomCount(), 1);
+  bl.setElement(1);
   await frames(1);
-  const a0 = lab.sim.atoms[0];
+  const a0 = bl.sim.atoms[0];
   const p = new THREE.Vector3(a0.x, a0.y, a0.z).project(R.camera);
   click((p.x + 1) / 2, (1 - p.y) / 2);
-  T.eq('Atom tool: clicking an atom grows a bonded atom', lab.sim.molecules[0].bonds.length, 1);
+  T.eq('Atom tool: clicking an atom grows a bonded atom', bl.sim.molecules[0].bonds.length, 1);
   key('z', { ctrlKey: true });
-  T.eq('Ctrl+Z undoes the last edit', lab.sim.atomCount(), 1);
+  T.eq('Ctrl+Z undoes the last edit', bl.sim.atomCount(), 1);
   key('y', { ctrlKey: true });
-  T.eq('Ctrl+Y redoes it', lab.sim.atomCount(), 2);
+  T.eq('Ctrl+Y redoes it', bl.sim.atomCount(), 2);
   key('1');
   click((p.x + 1) / 2, (1 - p.y) / 2);
-  T.ok('Select tool: clicking an atom selects its molecule', lab.selection.size === 1);
+  T.ok('Select tool: clicking an atom selects its molecule', bl.selection.size === 1);
   key('d', { ctrlKey: true });
-  T.eq('Ctrl+D duplicates the selection', lab.sim.molecules.length, 2);
+  T.eq('Ctrl+D duplicates the selection', bl.sim.molecules.length, 2);
   key('Delete');
-  T.eq('Delete removes the selected molecule', lab.sim.molecules.length, 1);
+  T.eq('Delete removes the selected molecule', bl.sim.molecules.length, 1);
+  // the launcher lives in Molecular Physics
+  n.setMode('molecular');
+  lab.loadEmpty(); lab.addLibrary('h2o');
+  lab.launcher = { ...lab.launcher, source: 'lib:h2o', count: 1 };
+  R.cancelCamAnim(); R.frameMolecular(lab.sim.box, { animate: false });
+  await frames(2);
   key('6');
   T.eq('key 6 selects the Aim tool', lab.tool, 'aim');
   canvas.dispatchEvent(new PointerEvent('pointermove', { ...at(0.6, 0.45), buttons: 0 }));

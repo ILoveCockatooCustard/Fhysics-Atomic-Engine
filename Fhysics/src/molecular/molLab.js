@@ -1,7 +1,8 @@
-// Molecular laboratory: state and actions for the Molecular, Chemistry and Sandbox modes.
-// Owns the molecular simulation, the construction editor (with undo / redo), clipboard, the
-// custom-molecule collection, scenes (library, states of matter, crystals, reaction demos), the
-// launcher, measuring instruments and challenges. The React UI and the renderer call into it.
+// Molecular laboratory: state and actions for one molecular workspace (each Chemistry Workshop
+// submode and the Sandbox own one). Owns the molecular simulation, the construction editor (with
+// undo / redo), clipboard, the custom-molecule collection, scenes (library, states of matter,
+// crystals, reaction demonstrations, interactive demonstrations), the launcher, measuring
+// instruments and challenges. The React UI and the renderer call into it.
 
 import { MolSim, MOL_DEFAULTS, KB } from './molSim.js';
 import {
@@ -13,6 +14,7 @@ import { symbolOf, bondLength, massOf, vdwRadius, zOf, elementCounts, hillOrder 
 import { MOLECULE_LIBRARY, MOLECULE_BY_ID } from '../data/molecules.js';
 import { CHEM_REACTION_BY_ID } from '../data/chemReactions.js';
 import { ChemDemo } from './chemDemo.js';
+import { createEnvDemo, ENV_DEMO_BY_ID } from './envDemos.js';
 import { buildCrystal, CRYSTALS, coordinationOf } from './crystals.js';
 import { buildMatterScene, classifyPhase, MATTER_BY_ID } from './matter.js';
 import { MOL_CHALLENGES } from '../data/molChallenges.js';
@@ -81,7 +83,9 @@ export class MolLab {
     this.launcher = { source: 'lib:h2o', speed: 40, count: 1, spread: 1.6, aimMode: 'mouse', targetId: null, slowMo: true };
     this.aim = { point: [0, 0, 0], origin: [-14, 2, 0], dir: [1, 0, 0], valid: false };
     this.scene = { kind: 'empty' };
-    this.chem = null;
+    this.chem = null; // Reaction Laboratory demonstration (ChemDemo)
+    this.env = null; // Interactive Demonstration (envDemos.js)
+    this.demoOpts = { autoCamera: true, fx: 1, sound: true }; // playback options of this workspace's demonstrations
     this.chemHistory = [];
     this.matter = null;
     this.crystalOpts = { type: 'fcc', cells: 2, element: null };
@@ -131,8 +135,10 @@ export class MolLab {
 
   // ---------------------------------------------------------------- scene (de)serialisation
   serializeScene({ velocities = true } = {}) {
+    const demo = this.demo;
     const mols = this.sim.molecules.map((m) => {
       const o = moleculeToJSON(m, { velocities });
+      if (demo && demo.mols.has(m)) o.demo = true; // rebuilt from the demonstration state on load
       if (m.tag) o.tag = m.tag;
       if (m.repulsiveOnly) o.rep = true;
       if (m.crystal) o.crystal = { type: m.crystal.type, cells: m.crystal.cells, element: m.crystal.element };
@@ -155,15 +161,62 @@ export class MolLab {
       scene: { ...this.scene },
       view: { ...this.view },
       chemHistory: this.chemHistory.slice(-50).map((r) => ({ id: r.id, t: r.t, title: r.title, equation: r.equation, dH: r.dH, conserved: r.conserved })),
+      demo: demo ? demo.saveState() : null,
+      demoOpts: { ...this.demoOpts },
     };
+  }
+
+  /** Validate a saved demonstration state (untrusted). Returns a clean copy or null. */
+  static parseDemoState(d) {
+    if (!d || typeof d !== 'object') return null;
+    const kindOk = (d.kind === 'chem' && CHEM_REACTION_BY_ID[d.id]) || (d.kind === 'env' && ENV_DEMO_BY_ID[d.id]);
+    if (!kindOk) return null;
+    const options = {};
+    if (d.options && typeof d.options === 'object') {
+      for (const [k, v] of Object.entries(d.options).slice(0, 12)) {
+        if (!/^[a-z]{1,16}$/i.test(k)) continue;
+        if (typeof v === 'number' && isFinite(v)) options[k] = Math.max(-1000, Math.min(1000, v));
+        else if (typeof v === 'boolean') options[k] = v;
+        else if (typeof v === 'string' && /^[a-z]{1,20}$/.test(v)) options[k] = v;
+      }
+    }
+    const inputs = (Array.isArray(d.inputs) ? d.inputs : []).slice(0, 200)
+      .filter((i) => i && typeof i === 'object' && i.type === 'drop' && typeof i.T === 'number' && isFinite(i.T))
+      .map((i) => ({ type: 'drop', T: Math.max(0, Math.min(3600, i.T)) }));
+    return {
+      kind: d.kind, id: d.id, options, inputs,
+      seed: Number.isInteger(d.seed) && d.seed >= 0 && d.seed < 2 ** 32 ? d.seed : 1,
+      T: typeof d.T === 'number' && isFinite(d.T) ? Math.max(0, Math.min(3600, d.T)) : 0,
+    };
+  }
+
+  /** Re-create a demonstration from its saved state, exactly where it was. */
+  rebuildDemo(st) {
+    const opts = { seed: st.seed, options: st.options };
+    const demo = st.kind === 'chem' ? new ChemDemo(this, st.id, opts) : createEnvDemo(this, st.id, opts);
+    demo.inputs = st.inputs.map((i) => ({ ...i }));
+    if (st.kind === 'chem') this.chem = demo; else this.env = demo;
+    demo.seek(st.T);
+    return demo;
+  }
+
+  /** The running demonstration of this workspace (Reaction Laboratory or Interactive Demonstration). */
+  get demo() { return this.chem || this.env; }
+
+  setDemoOpt(k, v) {
+    this.demoOpts = { ...this.demoOpts, [k]: v };
+    if (k === 'autoCamera' && !v && this.ctrl.renderer) this.ctrl.renderer.directorGoal = null;
+    this.notify();
   }
 
   /** Restore a scene written by serializeScene (validated: untrusted input from files / storage). */
   restoreScene(data, { keepHistory = false } = {}) {
     if (!data || typeof data !== 'object') throw new Error('No molecular scene in the data.');
+    const demoState = MolLab.parseDemoState(data.demo);
     const mols = [];
     let skipped = 0, atoms = 0;
     for (const o of Array.isArray(data.molecules) ? data.molecules.slice(0, this.sim.limits.maxMolecules) : []) {
+      if (demoState && o && o.demo === true) continue; // the demonstration rebuilds its own molecules
       try {
         const m = moleculeFromJSON(o, { range: 80 });
         if (atoms + m.atoms.length > this.sim.limits.maxAtoms) { skipped++; continue; }
@@ -182,6 +235,7 @@ export class MolLab {
       } catch { skipped++; }
     }
     this.chem = null;
+    this.env = null;
     this.matter = null;
     this.sim.reset();
     const b = data.box || {};
@@ -217,6 +271,18 @@ export class MolLab {
       this.chemHistory = data.chemHistory.slice(-50).filter((r) => r && typeof r === 'object' && CHEM_REACTION_BY_ID[r.id]).map((r) => ({
         id: r.id, t: num(r.t, 0, 1e7, 0), title: CHEM_REACTION_BY_ID[r.id].title, equation: String(r.equation || '').slice(0, 200), dH: CHEM_REACTION_BY_ID[r.id].dH, conserved: r.conserved === true, kind: 'chemical',
       }));
+    }
+    if (data.demoOpts && typeof data.demoOpts === 'object') {
+      const d = data.demoOpts;
+      this.demoOpts = { autoCamera: d.autoCamera !== false, sound: d.sound !== false, fx: num(d.fx, 0, 2, 1) };
+    }
+    if (demoState) {
+      try {
+        const keepT = this.sim.time;
+        const demo = this.rebuildDemo(demoState);
+        if (demo.finished && demo.kind === 'chem') demo.logged = true;
+        this.sim.time = keepT;
+      } catch { this.chem = null; this.env = null; skipped++; }
     }
     this.pruneSelection();
     this.measure.atoms = [];
@@ -712,7 +778,13 @@ export class MolLab {
    */
   transferTo(target, { move = false, all = false } = {}) {
     if (!target || target === this) return [];
-    const src = (all ? this.sim.molecules : this.selected()).filter((m) => !m.atoms.some((a) => a.kin));
+    // molecules that a running demonstration is still moving can be copied, but not moved away
+    const inDemo = (m) => m.atoms.some((a) => a.kin);
+    let src = (all ? this.sim.molecules : this.selected()).filter((m) => m.atoms.length);
+    if (move && src.some(inDemo)) {
+      src = src.filter((m) => !inDemo(m));
+      if (!src.length) { this.toast('These molecules belong to a running demonstration: they can be copied, not moved.', 'warn'); return []; }
+    }
     if (!src.length) { this.toast(all ? 'This workspace has no molecules to transfer.' : 'Select the molecules to transfer first.'); return []; }
     const atoms = src.reduce((s, m) => s + m.atoms.length, 0);
     if (!target.sim.canAdd(atoms, src.length)) { this.toast('Not enough room under the target workspace\'s particle limit.', 'warn'); return []; }
@@ -720,7 +792,13 @@ export class MolLab {
     const made = [];
     for (const m of src) {
       const copy = this.cloneMolecule(m);
-      for (let i = 0; i < m.atoms.length; i++) { copy.atoms[i].vx = m.atoms[i].vx; copy.atoms[i].vy = m.atoms[i].vy; copy.atoms[i].vz = m.atoms[i].vz; }
+      copy.demo = false;
+      for (let i = 0; i < m.atoms.length; i++) {
+        const a = m.atoms[i], k = a.kin ? 0 : 1; // a demonstration's display velocities are not physical
+        copy.atoms[i].vx = a.vx * k; copy.atoms[i].vy = a.vy * k; copy.atoms[i].vz = a.vz * k;
+        copy.atoms[i].glow = 0;
+      }
+      for (const b of copy.bonds) { delete b.vis; b.glow = 0; }
       const c = centerOfMass(m.atoms);
       const inside = [0, 1, 2].every((k) => Math.abs(c[k]) < [target.sim.box.x, target.sim.box.y, target.sim.box.z][k] - 1);
       const pos = inside ? c : target.freeSpot(boundingRadius(copy));
@@ -736,8 +814,9 @@ export class MolLab {
       this.measure.atoms = [];
       this.touch();
     }
-    target.log(`Received ${made.length} molecule${made.length > 1 ? 's' : ''} from the ${this.id} workspace.`);
-    this.log(`${move ? 'Moved' : 'Copied'} ${made.length} molecule${made.length > 1 ? 's' : ''} to the ${target.id} workspace.`);
+    const label = (id) => this.ctrl.workspaceLabel?.(id) || id;
+    target.log(`Received ${made.length} molecule${made.length > 1 ? 's' : ''} from ${label(this.id)}.`);
+    this.log(`${move ? 'Moved' : 'Copied'} ${made.length} molecule${made.length > 1 ? 's' : ''} to ${label(target.id)}.`);
     this.notify();
     return made;
   }
@@ -752,11 +831,14 @@ export class MolLab {
     this.ctrl.renderer.frameAt(c, r);
   }
 
-  frameScene() { if (this.ctrl.renderer && this.ctrl.molOnly()) this.ctrl.renderer.frameMolecular(this.sim.box); }
+  /** True while this lab is the one on screen (frame the camera only then). */
+  onScreen() { return !!this.ctrl.renderer && this.ctrl.molOnly() && this.ctrl.mol === this; }
+  frameScene() { if (this.onScreen()) this.ctrl.renderer.frameMolecular(this.sim.box); }
 
   // ---------------------------------------------------------------- scenes
   baseScene(box, settings = {}) {
     this.chem = null;
+    this.env = null;
     this.matter = null;
     this.sim.reset();
     this.sim.settings = { ...MOL_DEFAULTS, ...settings };
@@ -789,6 +871,17 @@ export class MolLab {
   loadEmpty() {
     this.baseScene({ x: 14, y: 10, z: 10 }, { thermostat: false, temperature: 300 });
     this.scene = { kind: 'empty' };
+    this.touch();
+    this.notify();
+  }
+
+  /** Compound Builder: an empty, still workbench (no heat bath, no gravity) with the Atom tool ready. */
+  loadBench() {
+    this.baseScene({ x: 14, y: 10, z: 10 }, { thermostat: false, temperature: 0, gravity: false });
+    this.scene = { kind: 'bench' };
+    this.tool = 'atom';
+    this.log('Compound Builder: click in the view to place atoms, click an atom to grow a bonded one. Molecules here stay still until you press Play.');
+    this.frameScene();
     this.touch();
     this.notify();
   }
@@ -840,34 +933,94 @@ export class MolLab {
     this.select(mol.id);
     this.view = { ...this.view, autoRotate: true };
     this.log(`Crystal: ${CRYSTALS[type].name}, ${mol.atoms.length} atoms, nearest-neighbour distance ${mol.crystal.nn.toFixed(3)} Å, coordination number ${CRYSTALS[type].coordination}.`);
-    if (this.ctrl.renderer && this.ctrl.molOnly()) this.frameMolecules([mol]);
+    if (this.onScreen()) this.frameMolecules([mol]);
     this.touch();
     this.notify();
     return mol;
   }
 
-  loadChem(id) {
+  /** Reaction Laboratory: load a reaction demonstration (paused at its start). */
+  loadChem(id, { seed, options } = {}) {
     const r = CHEM_REACTION_BY_ID[id];
     if (!r) return false;
+    const prev = this.chem && this.chem.id === id ? this.chem.options : undefined;
     this.baseScene({ x: 14, y: 9, z: 11 }, { thermostat: false, temperature: 300, restitution: 1 });
-    const demo = new ChemDemo(this.sim, id);
-    const ok = demo.setup();
+    const demo = new ChemDemo(this, id, { seed, options: options || prev });
     this.chem = demo;
+    demo.start();
     this.scene = { kind: 'chem', id };
-    if (!ok) this.toast('Not all reactant molecules fit under the particle limit.', 'warn');
-    this.log(`Chemical reaction demonstration: ${demo.equation}. Press Play to watch the bonds rearrange.`);
-    if (this.ctrl.renderer && this.ctrl.molOnly()) this.ctrl.renderer.frameAt([0, 0, 0], 7 + demo.reactants.length * 0.9);
+    if (demo.failed) this.toast('Not all reactant molecules fit under the particle limit.', 'warn');
+    this.log(`Reaction demonstration: ${demo.equation}. Press Play to follow it step by step.`);
+    if (this.onScreen() && !this.demoOpts.autoCamera) this.ctrl.renderer.frameAt(demo.center, 7 + demo.reactants.length * 0.9);
     this.touch();
     this.notify();
     return true;
   }
 
+  /** Interactive Demonstrations: load one of the environment demonstrations (paused at its start). */
+  loadEnvDemo(id, { seed, options } = {}) {
+    const def = ENV_DEMO_BY_ID[id];
+    if (!def) return false;
+    const prev = this.env && this.env.id === id ? this.env.options : undefined;
+    this.baseScene(def.box, { thermostat: false, temperature: 300, restitution: 1 });
+    const demo = createEnvDemo(this, id, { seed, options: options || prev });
+    this.env = demo;
+    demo.start();
+    this.scene = { kind: 'env', id };
+    this.log(`${def.title}: ${def.equation}. Press Play to start the demonstration (simplified representation).`);
+    if (this.onScreen() && !this.demoOpts.autoCamera) this.frameScene();
+    this.touch();
+    this.notify();
+    return true;
+  }
+
+  // ---- demonstration controls (Restart, Previous / Next stage, seek, environmental controls)
+  demoDo(fn) {
+    const d = this.demo;
+    if (!d) return;
+    fn(d);
+    this.ctrl.renderer?.chemFx?.clear();
+    this.sim.markDirty();
+    this.trailReset++;
+    this.pruneSelection();
+    this.touch();
+    this.notify();
+  }
+  restartDemo() { this.demoDo((d) => d.restart()); }
+  nextStage() { this.demoDo((d) => d.nextStage()); }
+  prevStage() { this.demoDo((d) => d.prevStage()); }
+  goStage(i) { this.demoDo((d) => d.goStage(i)); }
+  seekDemo(T) { this.demoDo((d) => d.seek(T)); }
+  /** Change an environmental control; `rebuild` controls restart the demonstration with the new value. */
+  setDemoOption(k, v, rebuild = false) {
+    const d = this.demo;
+    if (!d) return;
+    d.setOption(k, v);
+    if (rebuild) {
+      const opts = { seed: d.seed, options: { ...d.options } };
+      if (d.kind === 'chem') this.loadChem(d.id, opts); else this.loadEnvDemo(d.id, opts);
+      return;
+    }
+    this.touch();
+    this.notify();
+  }
+  demoAction(key) {
+    const d = this.demo;
+    if (!d || !d.action) return;
+    d.action(key);
+    if (this.ctrl.state !== 'playing') this.ctrl.play();
+    this.touch();
+    this.notify();
+  }
+
   reloadScene() {
     const s = this.scene;
     if (s.kind === 'starter') this.loadStarter();
+    else if (s.kind === 'bench') this.loadBench();
     else if (s.kind === 'matter') this.loadMatter(s.id);
     else if (s.kind === 'crystal') this.loadCrystal(s.id);
     else if (s.kind === 'chem') this.loadChem(s.id);
+    else if (s.kind === 'env') this.loadEnvDemo(s.id);
     else if (this.snapshotAtPlay) { this.restoreScene(this.snapshotAtPlay); this.snapshotAtPlay = null; }
     else this.loadEmpty();
   }
@@ -878,9 +1031,8 @@ export class MolLab {
   onStop() {
     if (this.snapshotAtPlay) {
       const { kind, id } = this.scene;
-      if (kind === 'chem') this.loadChem(id);
-      else if (kind === 'matter') this.loadMatter(id);
-      else this.restoreScene(this.snapshotAtPlay, { keepHistory: true });
+      if (kind === 'matter') this.loadMatter(id);
+      else this.restoreScene(this.snapshotAtPlay, { keepHistory: true }); // demonstrations return to the moment Play was pressed
       this.snapshotAtPlay = null;
       this.log('Stopped — molecular scene returned to its state before Play.');
     }
@@ -890,14 +1042,17 @@ export class MolLab {
   step(dt) {
     const sim = this.sim;
     sim.advance(dt);
+    if (this.env) {
+      this.env.update(dt);
+      if (this.env.events.length) { for (const ev of this.env.events) this.ctrl.chemEvent?.(ev, this); this.env.events.length = 0; }
+    }
     if (this.chem) {
       this.chem.update(dt);
-      if (this.chem.events.length) { for (const ev of this.chem.events) this.ctrl.spawnMolEffect(ev); this.chem.events.length = 0; }
+      if (this.chem.events.length) { for (const ev of this.chem.events) this.ctrl.chemEvent?.(ev, this); this.chem.events.length = 0; }
       if (this.chem.phase === 'done' && this.chem.result && !this.chem.logged) {
         this.chem.logged = true;
         this.chemHistory.push({ ...this.chem.result, id: this.chem.reaction.id });
         if (this.chemHistory.length > 100) this.chemHistory.shift();
-        this.ctrl.audio.play('fusion', 0.4);
       }
     }
     if (this.matter && this.matter.pendingRamp && !sim.ramp) {
@@ -931,7 +1086,33 @@ export class MolLab {
   sourceOptions() {
     const lib = MOLECULE_LIBRARY.filter((e) => !e.generator).map((e) => [`lib:${e.id}`, `${e.name} (${e.formula})`]);
     const mine = this.collection.map((e) => [`col:${e.id}`, `★ ${e.name} (${e.formula})`]);
-    return [['sel', 'Copy of the selected molecule'], ...lib, ...mine];
+    return [['self', 'The selected molecule itself'], ['sel', 'Copy of the selected molecule'], ...lib, ...mine];
+  }
+
+  /** Fire the selected molecule itself from the launch point (e.g. one received from the Compound Builder). */
+  launchSelf() {
+    const m = this.primary();
+    if (!m || m.kind !== 'molecule' || m.atoms.some((a) => a.kin)) { this.toast('Select a molecule to launch (crystals and molecules inside a running demonstration cannot be launched).'); return []; }
+    this.updateAim();
+    this.pushUndo();
+    const c = centerOfMass(m.atoms);
+    const d = this.aim.dir, L = this.launcher;
+    for (const a of m.atoms) {
+      a.x += this.aim.origin[0] - c[0]; a.y += this.aim.origin[1] - c[1]; a.z += this.aim.origin[2] - c[2];
+      a.vx = d[0] * L.speed; a.vy = d[1] * L.speed; a.vz = d[2] * L.speed;
+      this.sim.clampToBox(a);
+    }
+    m.launched = true;
+    m.launchedAt = this.sim.time;
+    if (!m.libId) this.flags.launchedOwn = true;
+    this.sim.forcesStale = true;
+    this.sim.counters.launched++;
+    this.log(`Launched ${m.name} (${formula(m)}) at ${L.speed.toFixed(0)} Å/s (sim units).`);
+    this.ctrl.audio.play('ui');
+    this.touch();
+    if (this.ctrl.state !== 'playing') this.ctrl.play();
+    this.notify();
+    return [m];
   }
 
   buildSource() {
@@ -1004,14 +1185,35 @@ export class MolLab {
   setTargetFromSelection() {
     const m = this.primary();
     if (!m) { this.toast('Select the molecule you want to hit first.'); return; }
+    if (this.launcher.source === 'self') { this.toast('The selected molecule is the projectile ("The selected molecule itself"). Choose another projectile first, or pick a target with "Aim at nearest other molecule".'); return; }
     this.launcher = { ...this.launcher, targetId: m.id, aimMode: 'target' };
     this.updateAim();
     this.toast(`Target: ${m.name}. The launcher now aims at its centre.`);
     this.notify();
   }
 
+  /** Aim at the molecule nearest to the selected one (or to the launch point). */
+  aimAtNearest() {
+    const p = this.primary();
+    const pc = p ? centerOfMass(p.atoms) : this.aim.origin;
+    let best = null, bd = Infinity;
+    for (const m of this.sim.molecules) {
+      if (m === p || m.kind === 'lj' || !m.atoms.length) continue;
+      const c = centerOfMass(m.atoms);
+      const d = Math.hypot(c[0] - pc[0], c[1] - pc[1], c[2] - pc[2]);
+      if (d < bd) { bd = d; best = m; }
+    }
+    if (!best) { this.toast('There is no other molecule to aim at — add one from the Library.'); return null; }
+    this.launcher = { ...this.launcher, targetId: best.id, aimMode: 'target' };
+    this.updateAim();
+    this.toast(`Target: ${best.name}.`);
+    this.notify();
+    return best;
+  }
+
   launch() {
     const L = this.launcher;
+    if (L.source === 'self') return this.launchSelf();
     const count = Math.max(1, Math.min(LAUNCH_MAX, Math.round(L.count)));
     this.updateAim();
     const made = [];
@@ -1107,7 +1309,7 @@ export class MolLab {
 
   measurementCSV() {
     const lines = [];
-    lines.push('# Nucleus Engine 4.0.1 molecular measurements — simulation units (illustrative). Lengths in angstrom; temperature in illustrative kelvin (kB = 1); pressure, energy in sim units.');
+    lines.push('# Nucleus Engine 4.1.0 molecular measurements — simulation units (illustrative). Lengths in angstrom; temperature in illustrative kelvin (kB = 1); pressure, energy in sim units.');
     lines.push('section,t_s,temperature_K,pressure_sim,ideal_pressure_sim,kinetic_energy,potential_energy,total_energy,collisions');
     const V = this.sim.volume();
     for (const h of this.sim.history) {

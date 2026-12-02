@@ -4,12 +4,48 @@
   "launchUrl": "index.html",
   "versions": [
     {
+      "version": "4.1.0",
+      "name": "Chemistry Workshop",
+      "status": "upcoming",
+      "date": null,
+      "tag": null,
+      "summary": "Molecular Physics joins an expanded Chemistry Workshop with six submodes, staged reaction demonstrations and seven interactive demonstrations. On the main branch (what the live site runs); not yet tagged as a release.",
+      "changelog": [
+        "Three top-level modes: Nuclear, Chemistry and Sandbox. Molecular Physics is now a submode of the Chemistry Workshop; no molecular feature was removed.",
+        "Six Chemistry submodes, chosen with icon tiles at the top of the left panel: Molecular Physics, Compound Builder, Reaction Laboratory, Interactive Demonstrations, States of Matter and Crystallography. Each shows only its own tools and tabs.",
+        "Each submode is its own workspace: switching pauses the one you leave and restores it exactly. Molecules can be copied or moved between submodes; \"Send to Molecular Physics & launch\" takes a molecule from the Compound Builder straight to the launcher, which can now fire the selected molecule itself.",
+        "Reaction Laboratory: all ten reactions play in seven stages — reactants, collision, activation energy, bonds breaking, bonds forming, energy released or absorbed, products — with smooth motion, stretching and snapping bonds, glowing bonds and atoms, slow-motion stages, an automatic camera and step-by-step explanations.",
+        "Each reaction has its own identity: spark ignition, gas burner, spirit lamp, iron catalyst, UV light, electron transfer, electrolysis electrodes, lightning or sunlight, with matching particle effects (no generic explosions) and illustrative conditions (temperature, catalyst, light, current).",
+        "Interactive Demonstrations with their own environments: photosynthesis in a chloroplast, cellular respiration in a cell with a mitochondrion, neutralisation with a pH indicator, salt dissolving, silver chloride precipitating, crystallisation on a seed crystal, and evaporation from a liquid surface. All are labelled as simplified representations.",
+        "Live balanced equations, a live atom-conservation table, reactant and product inspection, energy profiles and read-outs (pH, ATP, ions dissolved, liquid temperature and more).",
+        "Demonstration controls: restart, previous / next stage (← / →), play / pause, a clickable progress bar, playback speed, automatic camera, cinematic mode with captions, optional sound effects and effect intensity.",
+        "Demonstrations are deterministic: seeking, Previous / Next stage and saving half-way reproduce every atom position exactly.",
+        "Save files are format version 6 (every submode, including a running demonstration's state). 4.0.0 and 4.0.1 files are migrated: their Molecular and Chemistry workspaces go to the matching submodes and nothing is lost.",
+        "New molecules for the demonstrations: hydronium, hydroxide, sodium, chloride, silver and nitrate ions. Four new challenges.",
+        "Automated tests: 11 suites, 392 checks, including switching between all six submodes while running and while paused, and the migration of older files."
+      ],
+      "knownIssues": [
+        {
+          "title": "Demonstrations are choreographed",
+          "detail": "Paths, timing, the order in which bonds break and the effect of the environmental controls are illustrative. A demonstration that has finished restores at its final frame when loaded, not where its products had drifted to."
+        },
+        {
+          "title": "Ring shapes are approximate",
+          "detail": "The geometry arranger models bond lengths, bond angles and planarity of conjugated systems, but not torsion angles in general, so puckered rings such as glucose come out only roughly right."
+        },
+        {
+          "title": "Very large molecular scenes run slower than real time",
+          "detail": "Above about 1,500 atoms the molecular simulation reduces its sub-steps per frame and the status badge reports \"heavy scene (slowed)\" rather than becoming unstable."
+        }
+      ]
+    },
+    {
       "version": "4.0.1",
       "name": "Simulation mode isolation",
       "status": "upcoming",
       "date": null,
       "tag": null,
-      "summary": "Every mode now has its own independent workspace. On the main branch (what the live site runs); not yet tagged as a release.",
+      "summary": "Every mode has its own independent workspace. Not tagged as a separate release yet; included in 4.1.0.",
       "changelog": [
         "Fixed: a Chemistry demonstration kept running after switching to Molecular mode and pressing Play, so experiments had to be cleared and rebuilt.",
         "Independent workspaces for Nuclear, Molecular, Chemistry and Sandbox: each keeps its own particles, molecules, demonstrations, settings, speed, run state, event log, panel tabs and camera.",

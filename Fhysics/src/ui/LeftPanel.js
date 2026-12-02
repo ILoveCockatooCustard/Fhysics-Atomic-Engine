@@ -6,7 +6,8 @@ import { PRESETS } from '../data/presets.js';
 import { CATEGORY_COLORS } from './PeriodicTable.js';
 import { AtomBuilder } from './AtomBuilder.js';
 import { StellarSection } from './Stellar.js';
-import { MolBuilderPanel, MolLibraryPanel, LauncherPanel, MatterPanel, CrystalPanel, MolViewPanel, ChemPanel } from './MolPanels.js';
+import { MolBuilderPanel, MolLibraryPanel, LauncherPanel, MatterPanel, CrystalPanel, MolViewPanel } from './MolPanels.js';
+import { SubmodeSelector, ReactionLabPanel, DemosPanel, BuilderSend } from './ChemWorkshop.js';
 
 function isoTag(iso) {
   if (iso.stable) return html`<${Tag} kind="stable">stable<//>`;
@@ -255,20 +256,25 @@ function EnvironmentPanel({ ctrl }) {
     </div>`;
 }
 
-/** Left-panel tabs per simulation mode. */
+/** Left-panel tabs per workspace (Nuclear, each Chemistry Workshop submode, Sandbox): only the relevant tools. */
 export const LEFT_TABS = {
   nuclear: [['spawn', 'Spawn'], ['build', 'Build'], ['presets', 'Presets'], ['env', 'Environment']],
-  molecular: [['mbuild', 'Build'], ['mlib', 'Library'], ['launch', 'Launch'], ['matter', 'Matter'], ['crystal', 'Crystals'], ['mview', 'View']],
-  chemistry: [['chem', 'Reactions'], ['mlib', 'Library'], ['mbuild', 'Build'], ['mview', 'View']],
+  molecular: [['launch', 'Launch'], ['mlib', 'Library'], ['mview', 'View & physics']],
+  builder: [['mbuild', 'Build'], ['mlib', 'Library'], ['mview', 'View']],
+  reactions: [['chem', 'Reactions'], ['mview', 'View']],
+  demos: [['demos', 'Demonstrations'], ['mview', 'View']],
+  matter: [['matter', 'Matter'], ['mview', 'View']],
+  crystal: [['crystal', 'Crystals'], ['mview', 'View']],
   sandbox: [['spawn', 'Nuclear'], ['mlib', 'Molecules'], ['mbuild', 'Build'], ['launch', 'Launch'], ['mview', 'View'], ['env', 'Env']],
 };
 
 export function LeftPanel({ ctrl, onOpenTable, tableOpen }) {
-  const tabs = LEFT_TABS[ctrl.mode] || LEFT_TABS.nuclear;
+  const tabs = LEFT_TABS[ctrl.wsId] || LEFT_TABS.nuclear;
   const tab = tabs.some(([k]) => k === ctrl.ui.leftTab) ? ctrl.ui.leftTab : tabs[0][0];
   const setTab = (k) => ctrl.setTab('leftTab', k);
   return html`
     <aside className="sidebar left" aria-label="Scene controls">
+      ${ctrl.mode === 'chemistry' && html`<${SubmodeSelector} ctrl=${ctrl} />`}
       <nav className=${`tabs ${tabs.length > 4 ? 'many' : ''}`} role="tablist" aria-label="Left panel">
         ${tabs.map(([k, label]) => html`
           <button key=${k} role="tab" aria-selected=${tab === k} data-tab=${k} className=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${label}</button>`)}
@@ -277,12 +283,13 @@ export function LeftPanel({ ctrl, onOpenTable, tableOpen }) {
       ${tab === 'build' && html`<${AtomBuilder} ctrl=${ctrl} />`}
       ${tab === 'presets' && html`<${PresetsPanel} ctrl=${ctrl} />`}
       ${tab === 'env' && html`<${EnvironmentPanel} ctrl=${ctrl} />`}
-      ${tab === 'mbuild' && html`<${MolBuilderPanel} ctrl=${ctrl} onOpenTable=${onOpenTable} />`}
+      ${tab === 'mbuild' && html`<${MolBuilderPanel} ctrl=${ctrl} onOpenTable=${onOpenTable} extra=${ctrl.wsId === 'builder' ? html`<${BuilderSend} ctrl=${ctrl} />` : null} />`}
       ${tab === 'mlib' && html`<${MolLibraryPanel} ctrl=${ctrl} />`}
       ${tab === 'launch' && html`<${LauncherPanel} ctrl=${ctrl} />`}
       ${tab === 'matter' && html`<${MatterPanel} ctrl=${ctrl} />`}
       ${tab === 'crystal' && html`<${CrystalPanel} ctrl=${ctrl} />`}
       ${tab === 'mview' && html`<${MolViewPanel} ctrl=${ctrl} />`}
-      ${tab === 'chem' && html`<${ChemPanel} ctrl=${ctrl} />`}
+      ${tab === 'chem' && html`<${ReactionLabPanel} ctrl=${ctrl} />`}
+      ${tab === 'demos' && html`<${DemosPanel} ctrl=${ctrl} />`}
     </aside>`;
 }

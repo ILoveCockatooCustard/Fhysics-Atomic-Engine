@@ -9,6 +9,7 @@ import { RADIATION_STYLE } from '../physics/bodies.js';
 import { LIBRARY, LIBRARY_GROUPS } from '../data/library.js';
 import { QuantumPanel } from './Quantum.js';
 import { MolInspector, MeasurePanel, ChemHistory, ChallengesPanel, MolLogPanel } from './MolInspector.js';
+import { StagePanel } from './ChemWorkshop.js';
 
 function Row({ k, v, tag }) {
   return html`<div className="kv"><span>${k}</span><b>${v}${tag ? html` ${tag}` : null}</b></div>`;
@@ -352,16 +353,20 @@ function EventLog({ ctrl }) {
   <//>`;
 }
 
-/** Right-panel tabs per simulation mode. */
+/** Right-panel tabs per workspace (Nuclear, each Chemistry Workshop submode, Sandbox). */
 export const RIGHT_TABS = {
   nuclear: [['inspect', 'Inspect'], ['stats', 'Statistics'], ['reactions', 'Reactions'], ['log', 'Log']],
   molecular: [['minspect', 'Inspect'], ['measure', 'Measure'], ['goals', 'Goals'], ['mlog', 'Log']],
-  chemistry: [['chemlog', 'Reactions'], ['minspect', 'Inspect'], ['measure', 'Measure'], ['goals', 'Goals'], ['mlog', 'Log']],
+  builder: [['minspect', 'Inspect'], ['measure', 'Measure'], ['goals', 'Goals'], ['mlog', 'Log']],
+  reactions: [['stage', 'Explain'], ['chemlog', 'History'], ['minspect', 'Inspect'], ['goals', 'Goals'], ['mlog', 'Log']],
+  demos: [['stage', 'Explain'], ['minspect', 'Inspect'], ['goals', 'Goals'], ['mlog', 'Log']],
+  matter: [['measure', 'Measure'], ['minspect', 'Inspect'], ['goals', 'Goals'], ['mlog', 'Log']],
+  crystal: [['minspect', 'Inspect'], ['measure', 'Measure'], ['goals', 'Goals'], ['mlog', 'Log']],
   sandbox: [['inspect', 'Nuclear'], ['minspect', 'Molecular'], ['measure', 'Measure'], ['reactions', 'Reactions'], ['log', 'Log']],
 };
 
 export function RightPanel({ ctrl }) {
-  const tabs = RIGHT_TABS[ctrl.mode] || RIGHT_TABS.nuclear;
+  const tabs = RIGHT_TABS[ctrl.wsId] || RIGHT_TABS.nuclear;
   const tab = tabs.some(([k]) => k === ctrl.ui.rightTab) ? ctrl.ui.rightTab : tabs[0][0];
   const setTab = (k) => ctrl.setTab('rightTab', k);
   const count = (k) => (k === 'reactions' ? ctrl.sim.reactions.length : k === 'chemlog' ? ctrl.mol.chemHistory.length : 0);
@@ -377,6 +382,7 @@ export function RightPanel({ ctrl }) {
       ${tab === 'minspect' && html`<${MolInspector} ctrl=${ctrl} />`}
       ${tab === 'measure' && html`<${MeasurePanel} ctrl=${ctrl} />`}
       ${tab === 'chemlog' && html`<${ChemHistory} ctrl=${ctrl} />`}
+      ${tab === 'stage' && html`<${StagePanel} ctrl=${ctrl} />`}
       ${tab === 'goals' && html`<${ChallengesPanel} ctrl=${ctrl} />`}
       ${tab === 'mlog' && html`<${MolLogPanel} ctrl=${ctrl} />`}
     </div>

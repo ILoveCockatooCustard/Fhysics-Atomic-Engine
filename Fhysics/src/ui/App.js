@@ -13,7 +13,8 @@ import { Tutorial } from './Tutorial.js';
 import { VERSION } from '../app/controller.js';
 import { nuclideLabel, ELEMENT_BY_Z } from '../data/elements.js';
 import { Tag } from './widgets.js';
-import { MolToolbar, MolLegend, MolModelNote, ChemCard, MatterBadge, RecoveryBanner } from './MolOverlays.js';
+import { MolToolbar, MolLegend, MolModelNote, ChemCard, MatterBadge, RecoveryBanner, toolsFor } from './MolOverlays.js';
+import { DemoBar } from './ChemWorkshop.js';
 import { MOL_TOOLS } from '../molecular/molLab.js';
 
 // keys that only make sense for the nuclear simulation (ignored in Molecular / Chemistry mode)
@@ -35,7 +36,17 @@ function molKey(ctrl, e) {
     return false;
   }
   if (e.altKey) return false;
-  if (/^[1-6]$/.test(k)) { lab.setTool(MOL_TOOLS[+k - 1].id); return true; }
+  if (/^[1-6]$/.test(k)) {
+    const t = MOL_TOOLS[+k - 1];
+    if (toolsFor(ctrl).includes(t)) lab.setTool(t.id);
+    else ctrl.showToast(`The ${t.label} tool is in the ${['atom', 'bond', 'erase'].includes(t.id) ? 'Compound Builder' : 'Molecular Physics'} submode.`);
+    return true;
+  }
+  if (lab.demo && ctrl.molOnly() && !e.shiftKey) {
+    if (k === 'ArrowRight') { e.preventDefault(); lab.nextStage(); return true; }
+    if (k === 'ArrowLeft') { e.preventDefault(); lab.prevStage(); return true; }
+    if (k === 'Home') { lab.restartDemo(); return true; }
+  }
   if ((k === 'Delete' || k === 'Backspace') && lab.selection.size) { lab.deleteSelection(); return true; }
   if (k === 'Escape' && (lab.selection.size || lab.pendingBond != null || lab.measure.atoms.length) && !ctrl.editorOpen && !ctrl.tutorial.open) {
     lab.measure.atoms = []; lab.clearSelection(); return true;
@@ -110,19 +121,27 @@ function HelpModal({ onClose, onShortcuts }) {
       <div className="modal" onClick=${(e) => e.stopPropagation()}>
         <header><h2>Nucleus Engine ${VERSION} — guide & physics model</h2><button className="iconbtn" onClick=${onClose} aria-label="Close">✕</button></header>
         <div className="modal-body">
+          <h3>New in 4.1 — the Chemistry Workshop</h3>
+          <ul>
+            <li><b>Three modes</b> (top bar): Nuclear, Chemistry and Sandbox. <b>Chemistry</b> has six submodes, chosen with the tiles at the top of the left panel: <b>Molecular Physics</b> (launcher, collisions, heat bath), <b>Compound Builder</b> (build, check and save molecules), <b>Reaction Laboratory</b>, <b>Interactive Demonstrations</b>, <b>States of Matter</b> and <b>Crystallography</b>. Each shows only its own tools.</li>
+            <li>Every submode is its <b>own workspace</b>: switching pauses the one you leave and restores it exactly. Molecules only move between workspaces when you transfer them — e.g. build a molecule, press <b>Send to Molecular Physics & launch</b>, and fire it at another molecule.</li>
+            <li><b>Reaction Laboratory</b>: each of the ten reactions plays in stages — reactants meet, take up activation energy, bonds stretch and snap, atoms move to new partners, new bonds grow, energy is released or absorbed. Each has its own energy source (spark, burner, catalyst, UV light, electrodes, lightning, sunlight…), a live balanced equation and a live atom count.</li>
+            <li><b>Interactive Demonstrations</b>: photosynthesis in a chloroplast, respiration in a cell, neutralisation with an indicator, dissolving salt, precipitation, crystallisation and evaporation — simplified, predefined representations with their own environments and controls.</li>
+            <li><b>Demonstration controls</b> (bar at the bottom): restart, previous / next stage (<kbd>←</kbd> / <kbd>→</kbd>), play / pause, a progress bar you can click, speed, automatic camera, cinematic mode, sound and effect intensity.</li>
+          </ul>
           <h3>New in 4.0 — the Molecular Update</h3>
           <ul>
-            <li><b>Simulation modes</b> (top bar): Nuclear Physics, Molecular Physics, Chemistry Laboratory and a Free Sandbox showing both worlds. Nuclear and molecular physics are separate models: in the Sandbox they share the view but do not interact. Each mode has its <b>own workspace</b> (4.0.1): switching pauses the one you leave and restores it exactly when you return. The Workspaces button next to the modes lets you copy or move molecules between workspaces, or clear them all.</li>
+            <li><b>Simulation modes</b>: nuclear and molecular physics are separate models: in the Sandbox they share the view but do not interact. The Workspaces button next to the modes shows every workspace and lets you copy or move molecules between them, or clear them all.</li>
             <li><b>Molecular builder</b>: place atoms of any element, bond them (single, double, triple or ionic), move and rotate them, Auto-arrange into VSEPR geometries, undo / redo, copy / paste / duplicate, save to My molecules, export and import JSON. Formula and molecular mass update live. Valence checks flag unusual structures — passing them does <b>not</b> mean a molecule is stable or exists.</li>
             <li><b>Library</b> of molecules (water to caffeine, NaCl as formula unit and lattice), <b>launcher</b> with trajectory preview, <b>states of matter</b>, <b>crystal structures</b>, <b>measuring instruments</b> with CSV export, <b>challenges</b> and automatic session <b>recovery</b>.</li>
-            <li><b>Chemistry Laboratory</b>: predefined, balanced textbook reactions. Bonds break and form while every atom is kept; ΔH values are literature data. The engine does not predict reactions.</li>
+            <li><b>Reaction Laboratory</b>: predefined, balanced textbook reactions. Bonds break and form while every atom is kept; ΔH values are literature data. The engine does not predict reactions.</li>
           </ul>
           <h3>Molecular model <${Tag} kind="illu">illustrative<//></h3>
           <ul>
             <li>Lengths are real ångström: bond lengths from covalent radii (shorter for double / triple bonds), bond angles from VSEPR (lone pairs give water 104.5° and ammonia 107°), atom sizes from van der Waals radii, colours from the CPK scheme, masses from standard atomic weights <${Tag} kind="data">data<//>.</li>
             <li>Dynamics are simplified: harmonic bond and angle springs, softened Lennard-Jones contacts, softened Coulomb forces between ions, impulse collisions with adjustable elasticity (momentum always conserved), and a Langevin heat bath for Brownian motion. Bonds can vibrate but never break outside the reaction demonstrations.</li>
             <li>Time is slowed enormously (real bond vibrations take ~10 femtoseconds), so speeds, energies, pressures and temperatures are simulation units. Temperatures are "illustrative kelvin" (K*, k<sub>B</sub> = 1 sim unit); the states-of-matter particles melt near 200 K*.</li>
-            <li>Reaction demonstrations rearrange all bonds at once along a scripted path. Real reactions proceed through intermediate steps, need suitable conditions and are often slow; nothing here describes how to carry them out.</li>
+            <li>Reaction demonstrations and interactive demonstrations follow a scripted path: the stages, the order in which bonds break, paths, timing, speeds and the environmental controls are illustrative. Real reactions proceed through intermediate steps, need suitable conditions and are often slow; nothing here describes how to carry them out.</li>
           </ul>
           <h3>New in 3.0</h3>
           <ul>
@@ -296,6 +315,7 @@ export function App({ ctrl }) {
               <${StellarCard} ctrl=${ctrl} />`}
             ${ctrl.molOnly() && html`<${MolLegend} ctrl=${ctrl} /><${MolModelNote} ctrl=${ctrl} onHelp=${() => setHelp(true)} />`}
             ${ctrl.molecularActive() && html`<${MolToolbar} ctrl=${ctrl} /><${ChemCard} ctrl=${ctrl} /><${MatterBadge} ctrl=${ctrl} />`}
+            ${ctrl.molOnly() && ctrl.mol.demo && html`<${DemoBar} ctrl=${ctrl} />`}
             ${!ctrl.stellar && ctrl.mode === 'nuclear' && html`<${ObjectivesCard} ctrl=${ctrl} />`}
             ${tableOpen && html`<div className="ptable-drawer"><${PeriodicTable} selectedZ=${ctrl.molOnly() ? ctrl.mol.element : ctrl.selection.Z} onSelect=${onSelectElement} onClose=${closeTable} /></div>`}
             ${ctrl.nuclearActive() && html`<${TimelineBar} ctrl=${ctrl} tableOpen=${tableOpen} onOpenTable=${() => setTableOpen((v) => !v)} />`}

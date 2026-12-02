@@ -589,7 +589,7 @@ export function moleculeFromJSON(o, { limit = MAX_ATOMS_PER_MOLECULE, range = 20
 }
 
 export function moleculesFile(mols) {
-  return { format: MOLECULE_FORMAT, version: MOLECULE_FORMAT_VERSION, app: 'Nucleus Engine 4.0.1', savedAt: new Date().toISOString(), molecules: mols.map((m) => moleculeToJSON(m)) };
+  return { format: MOLECULE_FORMAT, version: MOLECULE_FORMAT_VERSION, app: 'Nucleus Engine 4.1.0', savedAt: new Date().toISOString(), molecules: mols.map((m) => moleculeToJSON(m)) };
 }
 
 /** Parse a molecule file (or a bare molecule object). Returns { molecules, skipped }. */

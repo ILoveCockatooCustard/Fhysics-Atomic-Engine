@@ -15,8 +15,11 @@ export function parseCamera(c) {
 export const FORMAT = 'nucleus-engine-experiment';
 // v3 added meta (title, description, objectives) and the random seed; v4 added the simulation mode and
 // the molecular scene; v5 (4.0.1) stores every workspace separately (Nuclear, Molecular, Chemistry,
-// Sandbox). v2–v4 files still load.
-export const FORMAT_VERSION = 5;
+// Sandbox); v6 (4.1.0) has the Chemistry Workshop: one workspace per submode (molecular, builder,
+// reactions, demos, matter, crystal) plus the running demonstration's state. v2–v5 files still load
+// (v4 / v5 molecular workspaces are migrated into the matching Chemistry submodes).
+export const FORMAT_VERSION = 6;
+const SUB_KEYS = ['molecular', 'builder', 'reactions', 'demos', 'matter', 'crystal'];
 
 const ENUMS = {
   colorMode: ['natural', 'speed', 'energy'],
@@ -113,18 +116,18 @@ export function buildExperiment(ctrl) {
   const out = {
     format: FORMAT,
     version: FORMAT_VERSION,
-    app: 'Nucleus Engine 4.0.1',
+    app: 'Nucleus Engine 4.1.0',
     savedAt: new Date().toISOString(),
     mode: ctrl.mode || 'nuclear',
+    sub: ctrl.sub || 'molecular',
     ...nuclearBlock(ctrl.nuclearSource('nuclear')),
   };
   if (!ws) return out; // (defensive: older controller)
   const scene = (id) => (ws[id].initialized ? ws[id].lab.serializeScene() : null);
-  out.molecular = scene('molecular');
+  out.molecular = scene('molecular'); // Molecular Physics (at the top level, as in v4 / v5 files)
   out.workspaces = {
     nuclear: { initialized: ws.nuclear.initialized },
-    molecular: { initialized: ws.molecular.initialized, camera: ctrl.cameraOf('molecular') },
-    chemistry: { initialized: ws.chemistry.initialized, molecular: scene('chemistry'), camera: ctrl.cameraOf('chemistry') },
+    ...Object.fromEntries(SUB_KEYS.map((id) => [id, { initialized: ws[id].initialized, molecular: id === 'molecular' ? null : scene(id), camera: ctrl.cameraOf(id) }])),
     sandbox: {
       initialized: ws.sandbox.initialized,
       nuclear: ws.sandbox.initialized ? nuclearBlock(ctrl.nuclearSource('sandbox')) : null,
@@ -207,14 +210,10 @@ export function parseExperiment(text, limits) {
     savedAt: str(data.savedAt, 40),
     version: data.version,
     // validated field by field by MolLab.restoreScene / parseNuclearBlock when applied
-    mode: data.version >= 4 && typeof data.mode === 'string' ? data.mode : 'nuclear',
+    mode: data.version >= 4 && typeof data.mode === 'string' ? data.mode.slice(0, 20) : 'nuclear',
+    sub: data.version >= 6 && typeof data.sub === 'string' ? data.sub.slice(0, 20) : null,
     molecular: data.version >= 4 ? obj(data.molecular) : null,
-    workspaces: ws ? {
-      nuclear: obj(ws.nuclear),
-      molecular: obj(ws.molecular),
-      chemistry: obj(ws.chemistry),
-      sandbox: obj(ws.sandbox),
-    } : null,
+    workspaces: ws ? Object.fromEntries(['nuclear', 'chemistry', 'sandbox', ...SUB_KEYS].map((k) => [k, obj(ws[k])])) : null,
   };
 }
 

@@ -73,6 +73,25 @@ export function Toast({ ctrl }) {
 }
 
 export function CinematicHUD({ ctrl }) {
+  // Chemistry Workshop: the demonstration's title, stage caption and equation
+  const d = ctrl.molOnly && ctrl.molOnly() ? ctrl.mol.demo : null;
+  if (ctrl.molOnly && ctrl.molOnly()) {
+    return html`
+      <div className="cine-hud">
+        <div className="cine-bar top"></div>
+        <div className="cine-bar bottom"></div>
+        <div className="cine-title">
+          <div className="cine-brand">CHEMISTRY<span>WORKSHOP</span></div>
+          <div className="cine-name">${d ? d.title : ctrl.workspaceLabel(ctrl.wsId)}</div>
+        </div>
+        ${d && html`<div className="cine-caption" aria-live="polite">
+          <div className="cine-stage">${d.finished ? 'Complete' : `${d.stageIndex + 1} / ${d.stages.length} · ${d.stage.title}`}</div>
+          <div className="cine-eq">${d.equation}</div>
+          <div className="cine-text">${d.finished ? '' : d.stage.text}</div>
+        </div>`}
+        <button className="cine-exit" onClick=${() => ctrl.setCinematic(false)}>Exit cinematic <kbd>C</kbd> / <kbd>Esc</kbd></button>
+      </div>`;
+  }
   const preset = PRESET_BY_ID[ctrl.presetId];
   const title = ctrl.demo?.title || preset?.name || 'Nucleus Engine';
   const c = ctrl.sim.counters;

@@ -156,12 +156,25 @@ export class MolRenderer {
     trg.setAttribute('color', new THREE.BufferAttribute(this.tCol, 3).setUsage(THREE.DynamicDrawUsage));
     this.trailLines = new THREE.LineSegments(trg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     this.trailLines.frustumCulled = false;
-    g.add(this.atoms, this.bonds, this.links, this.halos, this.wire, this.clouds, this.vectors, this.trailLines);
+    // demonstration highlights (4.1): glowing atoms and bonds, additive, colours clamped to [0, 1]
+    const GLOW_ATOMS = 700, GLOW_BONDS = 1400;
+    this.glowAtomCap = GLOW_ATOMS; this.glowBondCap = GLOW_BONDS;
+    this.glowAtoms = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), GLOW_ATOMS);
+    this.glowAtoms.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(GLOW_ATOMS * 3), 3);
+    this.glowAtoms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.glowAtoms.frustumCulled = false;
+    this.glowAtoms.count = 0;
+    this.glowBonds = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), GLOW_BONDS);
+    this.glowBonds.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(GLOW_BONDS * 3), 3);
+    this.glowBonds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.glowBonds.frustumCulled = false;
+    this.glowBonds.count = 0;
+    g.add(this.atoms, this.bonds, this.links, this.halos, this.wire, this.clouds, this.vectors, this.trailLines, this.glowAtoms, this.glowBonds);
     this.trails.clear();
   }
 
   dispose(keepStatic = false) {
-    for (const k of ['atoms', 'bonds', 'links', 'halos', 'wire', 'clouds', 'vectors', 'trailLines']) {
+    for (const k of ['atoms', 'bonds', 'links', 'halos', 'wire', 'clouds', 'vectors', 'trailLines', 'glowAtoms', 'glowBonds']) {
       const o = this[k];
       if (!o) continue;
       this.group.remove(o);
@@ -190,10 +203,29 @@ export class MolRenderer {
     if (sim.dirty) sim.rebuild(); // edits made while paused: keep the flat atom list (picking, labels) current
     const camera = this.host.camera;
     const b = sim.box;
-    // chamber
+    // chamber (the Interactive Demonstrations draw their own environment instead)
+    const demo = lab.demo;
+    const chamber = !(demo && demo.hideChamber);
+    this.boxLines.visible = chamber; this.floor.visible = chamber;
     this.boxLines.scale.set(b.x, b.y, b.z);
     this.floor.scale.set(b.x, 1, b.z);
     this.floor.position.y = -b.y;
+    const gaArr = this.glowAtoms.instanceColor.array, gbArr = this.glowBonds.instanceColor.array;
+    let gai = 0, gbi = 0;
+    const fxK = demo ? Math.max(0, Math.min(2, lab.demoOpts.fx ?? 1)) : 1;
+    const glowBond = (bd, a, c, len, rad, vis) => {
+      const g = (bd.glow || 0) * fxK;
+      if (!(g > 0.02) || gbi >= this.glowBondCap || !(len > 1e-4)) return;
+      const col = bd.glowColor || [1, 0.7, 0.35];
+      const r = rad * 2.1 + 0.06;
+      P.set((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2);
+      S.set(r, len * Math.max(0.05, vis), r);
+      M.compose(P, Q, S);
+      this.glowBonds.setMatrixAt(gbi, M);
+      const k = Math.min(1, g) * 0.55;
+      gbArr[gbi * 3] = c01(col[0] * k); gbArr[gbi * 3 + 1] = c01(col[1] * k); gbArr[gbi * 3 + 2] = c01(col[2] * k);
+      gbi++;
+    };
     const part = sim.partition;
     this.partition.visible = !!part;
     if (part) { this.partition.position.set(part.x, 0, 0); this.partition.scale.set(2 * b.z, 2 * b.y, 1); }
@@ -246,6 +278,17 @@ export class MolRenderer {
           hArr[hi * 3] = hcol[0]; hArr[hi * 3 + 1] = hcol[1]; hArr[hi * 3 + 2] = hcol[2];
           hi++;
         }
+        // demonstration highlight: a soft additive glow around participating atoms
+        const ag = (a.glow || 0) * fxK;
+        if (ag > 0.02 && gai < this.glowAtomCap) {
+          const gr = (style === 'wireframe' ? 0.35 : r * 1.45 + 0.12);
+          S.set(gr, gr, gr);
+          M.compose(P, Q, S);
+          this.glowAtoms.setMatrixAt(gai, M);
+          const gc = a.glowColor || [0.4, 1, 1], k = Math.min(1, ag) * 0.3;
+          gaArr[gai * 3] = c01(gc[0] * k); gaArr[gai * 3 + 1] = c01(gc[1] * k); gaArr[gai * 3 + 2] = c01(gc[2] * k);
+          gai++;
+        }
         if (view.clouds && ci < this.cap && mol.kind !== 'lj') {
           const col = cpkRGB(a.Z);
           this.cPos[ci * 3] = a.x; this.cPos[ci * 3 + 1] = a.y; this.cPos[ci * 3 + 2] = a.z;
@@ -283,6 +326,7 @@ export class MolRenderer {
           const col = bd.type === 'ionic' ? [1, 0.82, 0.4] : [0.37, 0.94, 1];
           lArr[li * 3] = col[0]; lArr[li * 3 + 1] = col[1]; lArr[li * 3 + 2] = col[2];
           li++;
+          glowBond(bd, a, c, len, rad, 1);
           if (style === 'wireframe' && wi < this.bondCap) {
             const o = wi * 6;
             this.wPos.set([a.x, a.y, a.z, c.x, c.y, c.z], o);
@@ -315,6 +359,7 @@ export class MolRenderer {
         // a forming / breaking bond (reaction demo) is drawn shorter, growing from its midpoint
         const half = (len * vis) / 2;
         const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2, mz = (a.z + c.z) / 2;
+        glowBond(bd, a, c, len, order === 1 ? 0.11 : 0.13, vis);
         for (const off of offs) {
           if (bi + 2 > this.bondCap) return;
           const ox = px * off, oy = py * off, oz = pz * off;
@@ -351,6 +396,12 @@ export class MolRenderer {
     this.halos.count = hi;
     this.halos.instanceMatrix.needsUpdate = true;
     this.halos.instanceColor.needsUpdate = true;
+    this.glowAtoms.count = gai;
+    this.glowAtoms.instanceMatrix.needsUpdate = true;
+    this.glowAtoms.instanceColor.needsUpdate = true;
+    this.glowBonds.count = gbi;
+    this.glowBonds.instanceMatrix.needsUpdate = true;
+    this.glowBonds.instanceColor.needsUpdate = true;
     const wg = this.wire.geometry;
     this.wire.visible = style === 'wireframe';
     wg.setDrawRange(0, wi * 2);

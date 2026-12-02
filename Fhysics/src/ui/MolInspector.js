@@ -147,14 +147,16 @@ export function ChemHistory({ ctrl }) {
 
 export function ChallengesPanel({ ctrl }) {
   const lab = ctrl.mol;
-  const mode = ctrl.mode;
-  const list = lab.challenges().filter((c) => mode === 'sandbox' || c.mode === mode);
+  const here = ctrl.wsId;
+  // challenges of this submode first, then the rest (each says where it is done)
+  const all = lab.challenges();
+  const list = [...all.filter((c) => c.mode === here), ...all.filter((c) => c.mode !== here)];
   const done = list.filter((c) => lab.done.has(c.id)).length;
   return html`<${Section} title="Experiment challenges" badge=${`${done} / ${list.length}`}>
     <ul className="challenges">
-      ${list.map((c) => html`<li key=${c.id} className=${lab.done.has(c.id) ? 'done' : ''}>
+      ${list.map((c) => html`<li key=${c.id} className=${`${lab.done.has(c.id) ? 'done' : ''} ${c.mode === here ? 'here' : ''}`}>
         <span className="obj-tick" aria-hidden="true">${lab.done.has(c.id) ? '✓' : ''}</span>
-        <span><b>${c.title}</b><br /><span className="muted">${c.text}</span></span>
+        <span><b>${c.title}</b> ${c.mode !== here && html`<button className="linkbtn" data-nav onClick=${() => ctrl.setSub(c.mode)}>${ctrl.workspaceLabel(c.mode).replace('Chemistry › ', '')} ›</button>`}<br /><span className="muted">${c.text}</span></span>
       </li>`)}
     </ul>
     <div className="btn-row"><button className="btn small" onClick=${() => lab.resetChallenges()}>Reset progress</button>

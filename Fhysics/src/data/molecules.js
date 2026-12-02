@@ -62,6 +62,19 @@ export const MOLECULE_LIBRARY = [
   { id: 'benzene', name: 'Benzene', formula: 'C₆H₆', category: 'Organic', description: 'Flat aromatic ring, drawn as one Kekulé structure (alternating single and double bonds); the real C–C bonds are all equal.',
     atoms: ['C', 'C', 'C', 'C', 'C', 'C', 'H', 'H', 'H', 'H', 'H', 'H'],
     bonds: [[0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1], [0, 6, 1], [1, 7, 1], [2, 8, 1], [3, 9, 1], [4, 10, 1], [5, 11, 1]] },
+  // ---- ions in solution (4.1: Interactive Demonstrations)
+  { id: 'h3o', name: 'Hydronium ion', formula: 'H₃O⁺', category: 'Ions', description: 'What an acid gives in water: a proton (H⁺) attached to a water molecule. Trigonal pyramid, like ammonia.',
+    atoms: ['O', 'H', 'H', 'H'], bonds: [[0, 1, 1], [0, 2, 1], [0, 3, 1]], charges: { 0: 1 } },
+  { id: 'oh', name: 'Hydroxide ion', formula: 'OH⁻', category: 'Ions', description: 'What a base such as sodium hydroxide gives in water. It takes a proton from H₃O⁺ to make two water molecules.',
+    atoms: ['O', 'H'], bonds: [[0, 1, 1]], charges: { 0: -1 } },
+  { id: 'na-ion', name: 'Sodium ion', formula: 'Na⁺', category: 'Ions', description: 'A sodium atom that has lost its single outer electron. In water it is surrounded by water molecules (oxygen side inwards).',
+    atoms: ['Na'], bonds: [], charges: { 0: 1 } },
+  { id: 'cl-ion', name: 'Chloride ion', formula: 'Cl⁻', category: 'Ions', description: 'A chlorine atom that has gained one electron. In water it is surrounded by water molecules (hydrogen side inwards).',
+    atoms: ['Cl'], bonds: [], charges: { 0: -1 } },
+  { id: 'ag-ion', name: 'Silver ion', formula: 'Ag⁺', category: 'Ions', description: 'Silver ions meet chloride ions to form solid silver chloride, which hardly dissolves in water (a precipitate).',
+    atoms: ['Ag'], bonds: [], charges: { 0: 1 } },
+  { id: 'no3', name: 'Nitrate ion', formula: 'NO₃⁻', category: 'Ions', description: 'Flat and triangular (120°). Drawn as one resonance structure with formal charges; the three real N–O bonds are equal.',
+    atoms: ['N', 'O', 'O', 'O'], bonds: [[0, 1, 2], [0, 2, 1], [0, 3, 1]], charges: { 0: 1, 2: -1, 3: -1 } },
 ];
 
 export const MOLECULE_BY_ID = Object.fromEntries(MOLECULE_LIBRARY.map((m) => [m.id, m]));

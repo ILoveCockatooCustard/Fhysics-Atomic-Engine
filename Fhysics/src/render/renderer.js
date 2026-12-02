@@ -12,6 +12,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Effects } from './effects.js';
 import { MolRenderer } from './molRenderer.js';
+import { ChemFx } from './chemFx.js';
+import { ChemEnv } from './chemEnv.js';
 import { BOX } from '../physics/simulation.js';
 import { NUCLEON_R, shellOccupancy, shellRadius, RADIATION_STYLE, isRadiation } from '../physics/bodies.js';
 import { orbitalsOf, sampleOrbital, ORBITAL_COLORS, L_LETTERS, filterMatches } from './orbitals.js';
@@ -268,6 +270,17 @@ export class SceneRenderer {
     this.buildEnvironment();
     this.effects = new Effects(scene);
     this.mol = new MolRenderer(this); // molecular modes (shares scene, camera and post-processing)
+    this.chemFx = new ChemFx(this); // demonstration particle effects (4.1)
+    this.chemEnv = new ChemEnv(this); // demonstration environments (4.1)
+    this.directorGoal = null; // smoothed goal of the demonstrations' automatic camera
+    // dragging the view while a demonstration steers the camera hands control back to the user
+    controls.addEventListener('start', () => {
+      const lab = this.ctrl.molOnly && this.ctrl.molOnly() ? this.ctrl.mol : null;
+      if (lab && lab.demo && lab.demoOpts.autoCamera) {
+        lab.setDemoOpt('autoCamera', false);
+        this.ctrl.showToast('Automatic camera off — you are steering. Turn it back on in the demonstration controls.');
+      }
+    });
 
     // Selection marker
     const selGeo = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1, 2));
@@ -714,8 +727,9 @@ export class SceneRenderer {
 
     this.glowUniform.value = 0.06 + 0.1 * s.fxIntensity;
     // molecules are lit solids, not glowing plasma: much less bloom keeps close-ups crisp
-    const molView = this.ctrl.mode === 'molecular' || this.ctrl.mode === 'chemistry';
-    if (d.bloom) d.bloom.strength = this.preset.bloom * Math.min(1.6, 0.4 + 0.6 * s.fxIntensity) * s.bloom * (this.cinematic ? 1.25 : 1) * (molView ? 0.35 : 1);
+    const molView = this.ctrl.mode === 'chemistry';
+    const demoView = molView && this.ctrl.mol && this.ctrl.mol.demo;
+    if (d.bloom) d.bloom.strength = this.preset.bloom * Math.min(1.6, 0.4 + 0.6 * s.fxIntensity) * s.bloom * (this.cinematic ? 1.25 : 1) * (demoView ? 0.6 : molView ? 0.35 : 1);
     this.effects.intensity = s.fxIntensity;
     this.effects.update(effectsDt, this.camera);
 
@@ -738,7 +752,11 @@ export class SceneRenderer {
       for (const el of this.labelPool) if (el.style.display !== 'none') el.style.display = 'none';
     }
     if (this.ctrl.mol) this.mol.update(this.ctrl.mol, showMol);
-    this.controls.autoRotate = (this.cinematic || (showMol && this.ctrl.mol && this.ctrl.mol.view.autoRotate)) && !this.reducedMotion;
+    const demo = molView && this.ctrl.mol ? this.ctrl.mol.demo : null;
+    this.chemEnv.update(demo, !!demo && !this.capturing, realDt);
+    this.chemFx.update(effectsDt, showMol);
+    const directed = !!demo && this.ctrl.mol.demoOpts.autoCamera;
+    this.controls.autoRotate = (this.cinematic || (showMol && this.ctrl.mol && this.ctrl.mol.view.autoRotate)) && !this.reducedMotion && !directed;
     if (!this.cinematic) this.controls.autoRotateSpeed = 1.2;
 
     // selection marker & label (hidden in cinematic mode)
@@ -1405,7 +1423,7 @@ export class SceneRenderer {
   bindPointer() {
     const el = this.renderer.domElement;
     const molMode = () => this.ctrl.mode && this.ctrl.mode !== 'nuclear' && this.ctrl.mol;
-    const molOnly = () => this.ctrl.mode === 'molecular' || this.ctrl.mode === 'chemistry';
+    const molOnly = () => this.ctrl.mode === 'chemistry';
     el.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
       const ndc = this.ndc(ev);
@@ -1547,6 +1565,29 @@ export class SceneRenderer {
     this.controls.update();
   }
 
+  /**
+   * Automatic camera of the demonstrations: glide (critically damped) towards a goal given as
+   * { target, dist, az, el }. Skipped while another camera transition runs.
+   */
+  directCamera(goal, dt) {
+    if (!goal || this.camAnim || this.drag || !(dt > 0)) return;
+    const t = goal.target;
+    if (!t || !Number.isFinite(t[0] + t[1] + t[2] + goal.dist + goal.az + goal.el)) return;
+    const dist = Math.max(4, Math.min(170, goal.dist));
+    const el = Math.max(-1.2, Math.min(1.35, goal.el));
+    const pos = new THREE.Vector3(t[0] + Math.cos(el) * Math.sin(goal.az) * dist, t[1] + Math.sin(el) * dist, t[2] + Math.cos(el) * Math.cos(goal.az) * dist);
+    const tgt = new THREE.Vector3(t[0], t[1], t[2]);
+    if (!this.directorGoal) {
+      this.directorGoal = true;
+      if (this.camera.near > 0.05) { this.camera.near = 0.05; this.camera.updateProjectionMatrix(); }
+      this.controls.minDistance = 1;
+    }
+    const k = 1 - Math.exp(-dt * (this.reducedMotion ? 6 : 1.5));
+    this.camera.position.lerp(pos, k);
+    this.controls.target.lerp(tgt, k);
+    this.focusAnim = null;
+  }
+
   /** Cinematic mode: slow automatic orbit and stronger bloom. */
   setCinematic(on) {
     this.cinematic = on;
@@ -1582,6 +1623,8 @@ export class SceneRenderer {
   dispose() {
     this.resizeObserver.disconnect();
     if (this.mol) this.mol.dispose();
+    if (this.chemFx) this.chemFx.dispose();
+    if (this.chemEnv) this.chemEnv.dispose();
     this.disposeDynamic();
     this.envMap.dispose();
     this.renderer.dispose();
