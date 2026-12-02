@@ -9,9 +9,10 @@ Here is a list of versions that are supported and not
 
 | Version | Supported                 |
 | ------- | ------------------        |
-| 3.0.0   | :x: Do Not Use            |
-| 3.0.1   | :x: Not recomended        |
-| 4.0.0   | :white_check_mark: Latest |
+| 3.0.0   | :x: Outdated              |
+| 3.0.1   | :x: Old Features / buggy  |
+| 4.0.0   | :x: Known Workspace bug   |
+| 4.0.1   | :white_check_mark: Latest |
 
 ## Reporting a Vulnerability
 
