@@ -5,26 +5,34 @@ And please report anything that is vulnerable immediatly (Be a good human)
 
 ## Supported Versions
 
-Here is a list of versions that are supported and not
+The following table shows which versions of Fhysics
+Atomic Engine are currently supported.
 
-| Version | Supported                 |
-| ------- | ------------------        |
-| 3.0.0   | :x: Outdated              |
-| 3.0.1   | :x: Old Features / buggy  |
-| 4.0.0   | :x: Known Workspace bug   |
-| 4.0.1   | :white_check_mark: Latest |
+| Version | Supported | Status |
+| ------- | --------- | ------ |
+| 4.1.0 | ✅ | Latest — Recommended |
+| 4.0.1 | ❌ | Superseded by 4.1.0 |
+| 4.0.0 | ❌ | Known workspace isolation bug |
+| 3.0.1 | ❌ | Outdated features |
+| 3.0.0 | ❌ | Known rendering bug |
+
+We recommend using the latest supported version
+for the best experience, stability and performance.
+
+Older versions will no longer receive bug fixes
+or feature updates.
 
 ## Reporting a Vulnerability
 
 Please go to the Issues Page and submit/report the 
-vulnerability, make sure you provide deatails Like
+vulnerability, make sure you provide details Like
 
-## Vulnerability
+# Vulnerability
 What the exactly is vulnerability
 
-## How To Recreate The Issue
+# How To Recreate The Issue
 Tell us how to recreate the issue and what steps you did
 to get there
 
-## Versioning 
+# Versioning 
 Tell us what version it happened in
